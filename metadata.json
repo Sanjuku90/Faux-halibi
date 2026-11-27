@@ -1,0 +1,6 @@
+{
+  "name": "Le Faux Alibi",
+  "description": "Jeu d'aventure narratif et d'interrogatoire en 3D : incarnez un suspect dans l'affaire Les Heures Silencieuses à travers chapitres, dialogues vivants et confrontations.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

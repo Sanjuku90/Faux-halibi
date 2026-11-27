@@ -1,0 +1,907 @@
+Je pense qu’il y a quelque chose de vraiment intéressant à construire avec Le Faux Alibi. Mais je pousserais le concept beaucoup plus loin que le simple jeu où un joueur doit inventer une histoire et éviter de se contredire.
+
+Mon objectif serait d’en faire un véritable jeu psychologique d’interrogatoire, avec de la mémoire, de la pression, des stratégies de manipulation, des preuves qui évoluent et surtout des retournements de situation.
+
+Le point le plus important : le joueur ne doit jamais avoir l’impression de jouer contre une IA qui connaît déjà toutes les réponses. Il doit avoir l’impression d’affronter un véritable enquêteur qui essaie de découvrir la vérité.
+
+Voici comment je ferais évoluer ton concept.
+
+LE FAUX ALIBI
+
+CONCEPT ÉTENDU — VERSION 2.0
+
+Genre : jeu narratif, enquête, stratégie psychologique et bluff.
+
+Principe : tu es au centre d’une enquête. Tu connais une partie de la vérité, tu en caches une autre et tu dois construire un récit suffisamment cohérent pour survivre aux interrogatoires.
+
+Promesse du jeu : chaque mot peut te sauver ou te condamner.
+
+1. Repenser le rôle du joueur
+
+Je voudrais introduire trois situations de départ, plutôt que de faire systématiquement du joueur un coupable.
+
+A. Le véritable coupable
+
+Tu as commis le crime. Tu dois inventer un alibi, éviter les contradictions et détourner les soupçons.
+
+B. L’innocent qui cache quelque chose
+
+Tu n’as pas commis le crime, mais tu caches une information compromettante.
+
+Exemple : tu étais réellement au cinéma, mais tu as rencontré secrètement une personne que tu n’aurais pas dû voir.
+
+Le problème : cette rencontre peut être découverte et te faire passer pour le coupable.
+
+C. Le témoin impliqué
+
+Tu n’es pas le criminel, mais tu as participé indirectement à l’événement. Tu dois protéger quelqu’un ou dissimuler ton implication.
+
+Cette troisième situation apporte une profondeur énorme : le joueur ne cherche pas nécessairement à prouver son innocence, mais à contrôler ce que l’enquêteur découvre.
+
+Conséquence : le jeu ne se résume plus à mentir ou dire la vérité. Il faut choisir quelles vérités révéler, lesquelles cacher et quels mensonges assumer.
+
+2. Un système d’alibi beaucoup plus intelligent
+
+La préparation ne doit pas être une simple zone de texte dans laquelle le joueur écrit son histoire.
+
+Elle doit devenir une véritable phase stratégique.
+
+Construction de l’alibi
+
+Le joueur reçoit une situation initiale :
+
+Un homme a été retrouvé mort dans son appartement entre 20 h et 22 h. Tu fais partie des dernières personnes à l’avoir vu.
+
+Il doit construire son alibi avec plusieurs éléments :
+
+Élément	Exemple
+Lieu	Cinéma Lumière
+Heure d’arrivée	19 h 35
+Heure de départ	22 h 10
+Accompagnateur	Marc
+Activité	Regarder un film
+Moyen de transport	Taxi
+Détail personnel	Achat de pop-corn
+
+Mais voici l’amélioration importante : chaque élément possède un statut.
+
+* Vérité : le joueur sait que le fait est réel.
+* Mensonge : le joueur invente volontairement un fait.
+* Omission : le joueur refuse de donner une information.
+* Incertitude : le joueur ne se souvient pas précisément.
+
+Le jeu doit enregistrer ces informations séparément.
+
+Le détail qui change tout : les conséquences différées
+
+Imaginons que le joueur déclare :
+
+« J’étais avec Marc au cinéma. »
+
+Il peut oublier qu’il vient de donner une information extrêmement importante.
+
+Lors de la deuxième séance, l’enquêteur annonce :
+
+« Nous avons retrouvé Marc. Il affirme ne pas vous avoir vu ce soir-là. »
+
+Le joueur doit maintenant gérer une contradiction qu’il a lui-même créée.
+
+Mais il peut aussi tenter de sauver son récit :
+
+* Marc ment pour se protéger.
+* Il y avait une autre personne avec le même prénom.
+* Ils se sont séparés avant le début du film.
+* Il a confondu les dates.
+
+Chaque nouvelle explication devient un fait supplémentaire qui pourra être vérifié.
+
+3. Faire de l’enquêteur un véritable adversaire
+
+C’est probablement le système le plus important du jeu.
+
+L’enquêteur ne doit pas poser des questions au hasard. Il doit avoir sa propre stratégie, ses propres informations et ses propres objectifs.
+
+Trois personnalités d’enquêteurs
+
+1. L’inspecteur méthodique
+
+Il analyse chaque détail, revient sur les heures, les distances et les personnes. Il ne montre presque jamais ses émotions.
+
+Difficulté : élevée — mémoire et logique.
+
+2. L’inspectrice psychologique
+
+Elle utilise le silence, les questions personnelles et les changements de sujet pour te déstabiliser.
+
+Difficulté : élevée — sang-froid et bluff.
+
+3. Le négociateur
+
+Il semble vouloir t’aider. Il te propose des pistes, prétend connaître certaines informations et cherche à te pousser à parler.
+
+Difficulté : très élevée — manipulation et méfiance.
+
+Ces personnalités ne doivent pas simplement changer le ton des dialogues. Elles doivent modifier les décisions prises par le moteur d’enquête.
+
+Les stratégies d’interrogatoire
+
+L’enquêteur pourrait utiliser six techniques :
+
+* La répétition : poser plusieurs fois la même question sous des formulations différentes.
+* Le changement d’ordre : demander les événements dans le désordre pour vérifier la mémoire du joueur.
+* La confrontation : présenter une preuve et demander une explication.
+* Le piège temporel : revenir sur un détail d’heure ou de déplacement.
+* La fausse assurance : prétendre posséder une information pour voir si le joueur la confirme.
+* Le silence : ne rien dire après une réponse pour pousser le joueur à ajouter des détails inutiles.
+
+Attention : l’enquêteur peut bluffer, mais le jeu doit savoir qu’il bluffe. Une fausse information ne doit jamais être traitée comme une preuve réelle.
+
+4. Introduire la mémoire des déclarations
+
+C’est ici que le jeu peut devenir extrêmement intéressant.
+
+Chaque réponse du joueur est enregistrée dans une mémoire permanente du dossier.
+
+Imaginons cet historique :
+
+DOSSIER N° 0842
+
+SÉANCE 01 — 20:14
+
+Déclaration enregistrée
+
+« Je suis arrivé au cinéma vers 19 h 30. »
+
+SÉANCE 01 — 20:19
+
+Déclaration enregistrée
+
+« Marc était avec moi depuis le début. »
+
+SÉANCE 02 — 21:06
+
+Contradiction détectée
+
+« J’ai retrouvé Marc vers 20 h 15, il venait d’arriver. »
+
+ANALYSE DU SYSTÈME
+
+Deux déclarations incompatibles concernant l’heure d’arrivée de Marc.
+
+Le registre des faits
+
+Le moteur conserve notamment :
+
+* Qui était présent.
+* Où se trouvait le joueur.
+* À quelle heure chaque événement a eu lieu.
+* Ce que le joueur a déclaré.
+* Ce qui est confirmé.
+* Ce qui est contesté.
+* Ce qui reste inconnu.
+* Les explications données après chaque confrontation.
+
+Il faut aussi distinguer les faits du scénario et les déclarations du joueur.
+
+C’est essentiel : dire quelque chose ne le rend pas automatiquement vrai.
+
+Le système de correction
+
+Un bouton doit permettre au joueur de corriger une mauvaise interprétation de l’IA.
+
+Exemple :
+
+Le joueur dit : « J’étais avec Sam. »
+
+L’IA enregistre : « Le joueur était avec Samuel. »
+
+Le joueur peut corriger le prénom, sans modifier le reste de sa déclaration.
+
+Cette correction doit être traçable pour éviter de transformer le système en outil permettant d’effacer discrètement les contradictions.
+
+5. Les preuves : le véritable moteur de tension
+
+Je ne ferais surtout pas apparaître toutes les preuves dès le début.
+
+Le joueur doit découvrir progressivement ce que l’enquêteur sait réellement.
+
+Les catégories de preuves
+
+Type	Exemple
+Physique	Ticket, reçu, objet retrouvé
+Numérique	Appel, SMS, géolocalisation
+Visuelle	Caméra de surveillance
+Humaine	Témoignage d’un voisin
+Temporelle	Heure d’un achat ou déplacement
+Scientifique	Empreintes, traces biologiques
+
+Chaque preuve doit posséder ses propres propriétés :
+
+* Son heure de découverte.
+* Sa fiabilité.
+* Ce qu’elle démontre réellement.
+* Les faits qu’elle contredit.
+* Les faits qu’elle confirme.
+* Les éventuelles zones d’incertitude.
+
+Par exemple, une caméra montre une personne ressemblant au joueur à 21 h 15.
+
+Cela ne signifie pas automatiquement que c’est lui.
+
+L’enquêteur peut exploiter cette preuve, mais le joueur peut la contester.
+
+Le système de preuves cachées
+
+Je propose trois niveaux :
+
+Preuves visibles
+
+Connues
+
+Le joueur sait qu’elles existent et peut préparer ses explications.
+
+Preuves partiellement révélées
+
+Incertaines
+
+L’enquêteur évoque une caméra ou un témoin sans dévoiler exactement ce qu’il a observé.
+
+Preuves secrètes
+
+Cachées
+
+Elles ne sont révélées qu’au moment choisi par le scénario ou par la logique de l’enquête.
+
+La grande règle : les preuves sont créées et définies avant l’interrogatoire. L’IA ne peut pas en inventer pour coincer artificiellement le joueur.
+
+6. Introduire la pression psychologique
+
+Je voudrais ajouter une dimension qui rendrait chaque séance différente : la pression.
+
+Le joueur ne doit pas seulement gérer la cohérence de son histoire. Il doit aussi gérer son comportement.
+
+Trois indicateurs
+
+ÉTAT DU SUSPECT
+
+Pression
+
+Élevée
+
+Cohérence de l’alibi
+
+Bonne
+
+Crédibilité
+
+Fragile
+
+Illustration d’un état de partie fictif.
+
+* La pression augmente lorsqu’une preuve est révélée ou qu’une contradiction est découverte.
+* La cohérence mesure la compatibilité entre les différentes déclarations et les faits établis.
+* La crédibilité représente la confiance de l’enquêteur dans le récit, sans être une mesure de culpabilité.
+
+Des choix pendant l’interrogatoire
+
+Le joueur pourrait disposer de plusieurs comportements :
+
+* Répondre directement.
+* Répondre vaguement.
+* Demander à revoir une preuve.
+* Refuser de répondre.
+* Corriger une déclaration.
+* Donner une explication.
+* Contester la fiabilité d’un témoignage.
+
+Il faut éviter que le refus de répondre soit automatiquement considéré comme un aveu.
+
+Un joueur intelligent doit pouvoir choisir de ne pas s’enfoncer davantage.
+
+7. Le système de séances : une enquête qui évolue
+
+Je garderais trois séances pour le prototype, mais chacune aurait une fonction distincte.
+
+SÉANCE 01 — La première déclaration
+
+Phase 1
+
+Objectif : construire le récit et obtenir les premières déclarations.
+
+* Présentation des faits connus.
+* Questions générales.
+* Établissement de la chronologie.
+* Premiers détails personnels.
+* Enregistrement de toutes les réponses.
+    SÉANCE 02 — Les premières contradictions
+    Phase 2
+    Objectif : tester la solidité du récit.
+* Nouvelles questions.
+* Présentation d’une première preuve.
+* Confrontation avec une ancienne déclaration.
+* Possibilité de modifier ses explications.
+* Détection des incohérences.
+    SÉANCE 03 — La confrontation finale
+    Phase 3
+    Objectif : faire tomber le récit ou démontrer sa solidité.
+* Présentation des preuves les plus importantes.
+* Questions très précises.
+* Confrontation des différentes versions.
+* Dernière possibilité de justification.
+* Décision de l’enquêteur.
+
+Mais voici une amélioration importante : les séances ne doivent pas être de simples niveaux.
+
+Ce qui se passe pendant la première séance doit réellement modifier la deuxième, et ce qui se passe pendant la deuxième doit modifier la troisième.
+
+Par exemple, si le joueur révèle spontanément qu’il connaît un témoin, l’enquêteur peut décider de l’interroger entre les deux séances.
+
+Le monde continue donc d’évoluer pendant que le joueur n’est pas interrogé.
+
+8. Ajouter les retournements de situation
+
+C’est ce qui peut donner une identité très forte au jeu.
+
+Je propose plusieurs événements scénaristiques.
+
+Le témoin qui change de version
+
+Un témoin avait confirmé ton alibi. Il revient sur sa déclaration pendant la deuxième séance.
+
+La preuve qui innocente mais compromet
+
+Une caméra confirme que tu étais ailleurs au moment du crime. Mais elle révèle que tu as rencontré une personne que tu prétendais ne pas connaître.
+
+Le complice qui te trahit
+
+Une personne impliquée dans ton histoire décide de coopérer avec la police.
+
+La fausse piste
+
+L’enquêteur pense avoir trouvé une contradiction, mais la preuve est finalement mal interprétée.
+
+Le véritable coupable inconnu
+
+Tu n’es pas coupable, mais l’enquêteur te soupçonne fortement. Le véritable auteur du crime peut être découvert progressivement.
+
+Le secret secondaire
+
+L’enquêteur découvre quelque chose qui n’a aucun rapport avec le meurtre, mais qui explique pourquoi tu mens.
+
+Ces retournements ne doivent pas être aléatoires au point de devenir injustes. Ils doivent être préparés dans les scénarios et déclenchés selon des conditions précises.
+
+9. Le système de victoire : ne pas simplement compter les mensonges
+
+Je déconseille fortement un système où le joueur gagne uniquement parce qu’il n’a pas été pris en flagrant délit.
+
+Il faut plusieurs résultats possibles.
+
+Blanchiment total
+
+L’enquêteur ne parvient pas à établir ta culpabilité et ton alibi résiste aux preuves.
+
+Innocence démontrée
+
+Tu étais innocent et l’enquêteur finit par découvrir la vérité, même si certains de tes secrets restent cachés.
+
+Soupçons persistants
+
+L’enquêteur te trouve suspect, mais les éléments ne suffisent pas à démontrer ta culpabilité.
+
+Alibi effondré
+
+Plusieurs déclarations sont incompatibles et les preuves détruisent ton récit.
+
+Secret préservé
+
+Tu as réussi à protéger ton véritable secret, même si l’enquêteur a découvert une partie de tes mensonges.
+
+Il faut distinguer deux notions :
+
+* La vérité du scénario : le joueur est-il réellement coupable ?
+* Le résultat de l’enquête : l’enquêteur a-t-il réussi à établir sa culpabilité ?
+
+Cela permet d’avoir des fins différentes selon le déroulement de la partie.
+
+Une évaluation plus complète
+
+À la fin, le jeu pourrait attribuer des notes sur cinq critères :
+
+Critère	Ce qui est évalué
+Cohérence	Absence de contradictions
+Mémoire	Capacité à maintenir les détails
+Adaptation	Qualité des explications
+Sang-froid	Gestion des confrontations
+Stratégie	Gestion des informations révélées
+
+Le score ne doit pas remplacer les conditions de victoire. Un joueur peut obtenir une excellente note de cohérence tout en perdant parce qu’une preuve indépendante démontre sa culpabilité.
+
+10. Une mécanique que je trouve particulièrement intéressante : le mensonge qui devient une vérité dans ton récit
+
+C’est une fonctionnalité que je développerais absolument.
+
+Quand le joueur invente un détail, il doit ensuite vivre avec ce détail.
+
+Exemple :
+
+Au début, tu déclares :
+
+« J’ai pris un taxi pour rentrer. »
+
+L’enquêteur demande :
+
+« Vous souvenez-vous de la couleur du véhicule ? »
+
+Tu réponds :
+
+« C’était une voiture blanche. »
+
+Il demande :
+
+« Vous avez payé comment ? »
+
+Tu réponds :
+
+« En espèces. »
+
+Tu viens de créer trois nouveaux éléments :
+
+* Utilisation d’un taxi.
+* Couleur blanche.
+* Paiement en espèces.
+
+Plus tard, l’enquêteur annonce :
+
+« Nous avons retrouvé un chauffeur qui affirme vous avoir transporté. Il conduisait une voiture noire et vous avez payé par transfert mobile. »
+
+Tu dois maintenant gérer cette situation.
+
+Mais il y a mieux : l’enquêteur ne doit pas nécessairement révéler toute la contradiction.
+
+Il peut simplement demander :
+
+« Vous êtes certain de la couleur du véhicule ? »
+
+Le joueur doit comprendre qu’il y a peut-être un problème, sans savoir exactement ce que la police possède.
+
+C’est ce type de mécanique qui transforme le jeu en véritable expérience de bluff.
+
+11. Ajouter un système de réputation et de progression
+
+Le joueur doit avoir envie de recommencer.
+
+Je proposerais un système de progression basé sur les performances, pas sur des achats ou des bonus payants.
+
+Expérience et rangs
+
+Débutant
+
+Premières enquêtes
+
+Rang 1
+
+Manipulateur
+
+Maîtrise des interrogatoires
+
+Rang 2
+
+Stratège
+
+Gestion avancée des contradictions
+
+Rang 3
+
+Maître du mensonge
+
+Enquêtes de difficulté extrême
+
+Rang 4
+
+Les récompenses pourraient débloquer :
+
+* De nouveaux scénarios.
+* De nouveaux enquêteurs.
+* Des difficultés supérieures.
+* Des modes de jeu alternatifs.
+* Des défis avec des contraintes particulières.
+
+12. L’architecture technique : conserver ton idée initiale, mais la renforcer
+
+Ton choix de séparer l’intelligence artificielle du moteur de jeu est excellent.
+
+Je le conserverais absolument.
+
+En revanche, je pousserais la séparation encore plus loin.
+
+Les cinq moteurs du jeu
+
+1. Moteur conversationnel
+
+Comprend les réponses, identifie les intentions et formule les questions de l’enquêteur.
+
+IA locale
+
+2. Moteur de compréhension
+
+Transforme les réponses en déclarations structurées : personnes, lieux, dates, heures, événements, certitudes et négations.
+
+IA + validation
+
+3. Moteur de mémoire
+
+Stocke toutes les déclarations, les versions successives et les preuves.
+
+Code déterministe
+
+4. Moteur d’enquête
+
+Recherche les contradictions, choisit les preuves et détermine les prochaines questions à poser.
+
+Code déterministe
+
+5. Moteur de décision
+
+Calcule les résultats de l’enquête, les conditions de victoire et les différentes fins.
+
+Code déterministe
+
+Le point technique le plus important : la base de faits
+
+Je recommande de représenter les faits avec des identifiants uniques et des relations explicites.
+
+Exemple :
+
+{
+  "id": "fact_001",
+  "subject": "player",
+  "predicate": "located_at",
+  "object": "cinema_lumiere",
+  "time": {
+    "start": "19:30",
+    "end": null,
+    "precision": "approximate"
+  },
+  "source": "player_statement",
+  "session": 1,
+  "truth_status": "unverified",
+  "confidence": 0.94
+}
+
+Ici, truth_status signifie que la déclaration n’est pas encore vérifiée par le jeu. Cela ne signifie pas que le joueur ment.
+
+Je prévoirais également :
+
+* fact_id : identifiant unique.
+* source_id : origine de l’information.
+* entity_id : personne, lieu ou objet concerné.
+* validity : période pendant laquelle le fait est valable.
+* precision : heure exacte, approximative ou inconnue.
+* status : confirmé, contesté, inconnu.
+* version : historique des modifications.
+
+Détection des contradictions
+
+Il ne faut pas simplement comparer les phrases.
+
+Il faut comparer les faits.
+
+Exemple :
+
+* Déclaration A : le joueur était au cinéma à 20 h 00.
+* Déclaration B : le joueur était au restaurant à 20 h 00.
+* Les deux lieux sont incompatibles.
+* Le joueur n’a déclaré aucun déplacement entre les deux.
+
+Le moteur détecte alors une contradiction potentielle.
+
+Mais il doit aussi comprendre qu’il existe des exceptions :
+
+* Le restaurant est dans le cinéma.
+* Le joueur a quitté un endroit pour rejoindre l’autre.
+* Les heures sont approximatives.
+* Le joueur parle de deux dates différentes.
+
+Une contradiction ne doit jamais être prononcée avant que le moteur ait vérifié les conditions nécessaires.
+
+Les questions par gabarits
+
+Je conserverais exactement ton idée.
+
+Le code choisit le problème à examiner.
+
+Par exemple :
+
+CONTRADICTION :
+player_location_conflict
+FAIT A :
+Cinéma à 20 h 00
+FAIT B :
+Restaurant à 20 h 00
+OBJECTIF :
+Obtenir une explication.
+GABARIT :
+« Vous avez déclaré être au cinéma à
+20 h 00. Pourtant, un élément nous situe
+au restaurant au même moment.
+Comment expliquez-vous cela ? »
+
+L’IA peut rendre la question plus naturelle, mais elle ne peut pas modifier les faits.
+
+13. L’IA locale : comment éviter les mauvaises surprises
+
+Je conserverais WebLLM et WebGPU comme piste principale.
+
+WebLLM
+
+Exécution de modèles de langage directement dans le navigateur avec WebGPU.
+
+Documentation WebLLM⁠￼
+
+WebGPU
+
+Accélération des calculs sur le matériel compatible.
+
+Documentation WebGPU⁠￼
+
+Mais je ferais trois améliorations.
+
+A. Ne pas télécharger le modèle au lancement de chaque partie
+
+Le modèle doit être mis en cache localement lorsque le navigateur le permet.
+
+B. Prévoir un mode sans IA
+
+Si l’appareil ne supporte pas WebGPU, le joueur peut utiliser un système de réponses guidées avec des choix contextuels.
+
+Cela permet de jouer même sur les téléphones peu puissants.
+
+C. Séparer compréhension et génération
+
+Le modèle peut servir à deux tâches :
+
+* Transformer une réponse libre en faits structurés.
+* Reformuler les questions préparées par le moteur.
+
+Pour éviter les erreurs, les faits structurés doivent être validés par un schéma strict. Si le modèle n’est pas sûr, il demande une clarification au lieu d’inventer une information.
+
+Une précision importante : gratuit et sans quota API ne signifie pas que le jeu sera illimité sur tous les appareils. Le temps de calcul, la mémoire disponible, le stockage et la compatibilité WebGPU restent des limites réelles.
+
+14. Les fonctionnalités qui pourraient rendre le jeu exceptionnel
+
+Je vois encore plusieurs systèmes intéressants à ajouter après le prototype.
+
+A. Le mode mémoire impossible
+
+L’enquêteur pose des questions sur des détails très anciens, parfois sans rapport apparent avec le crime.
+
+Le joueur doit se souvenir de ce qu’il a déclaré plusieurs séances auparavant.
+
+B. Le mode contre-la-montre
+
+Le joueur dispose d’un temps limité pour répondre.
+
+La pression augmente et les questions s’enchaînent.
+
+C. Le mode dossier aléatoire
+
+Une fois le moteur de scénarios suffisamment mature, les éléments de l’enquête sont recombinés :
+
+* Personnes différentes.
+* Lieux différents.
+* Preuves différentes.
+* Chronologies différentes.
+* Secrets différents.
+
+Il faudra toutefois préserver la cohérence logique des scénarios générés.
+
+D. Le mode double secret
+
+Le joueur possède deux secrets distincts. Il peut sacrifier l’un pour protéger l’autre.
+
+E. Le mode revanche
+
+Après une défaite, le joueur peut recommencer le même dossier en connaissant désormais une partie des preuves.
+
+Mais l’enquêteur adopte une stratégie différente.
+
+F. Le mode spectateur
+
+Un autre joueur regarde l’interrogatoire et essaie de deviner si le suspect est coupable, innocent ou simplement impliqué.
+
+G. Le mode multijoueur
+
+Un joueur est suspect, un autre est enquêteur et éventuellement un troisième est témoin.
+
+Ce mode serait particulièrement intéressant à long terme, car il permettrait de tester le bluff humain contre le raisonnement humain.
+
+15. L’interface que j’imagine
+
+Je ne ferais pas une interface de jeu vidéo classique avec beaucoup de boutons et de couleurs.
+
+Je partirais sur une ambiance de dossier criminel, sobre, immersive et légèrement oppressante.
+
+Les pages principales
+
+Page	Fonction
+Accueil	Continuer, nouvelle enquête, dossiers
+Sélection du dossier	Découvrir les affaires disponibles
+Préparation	Construire son alibi
+Interrogatoire	Dialoguer avec l’enquêteur
+Carnet personnel	Consulter ses déclarations
+Dossier d’enquête	Consulter les preuves révélées
+Entre les séances	Découvrir les nouvelles informations
+Résultats	Découvrir le verdict et les erreurs
+
+L’écran d’interrogatoire
+
+Il devrait contenir :
+
+* Le portrait de l’enquêteur.
+* Son nom et sa personnalité.
+* Le numéro de la séance.
+* Le dialogue.
+* Une zone de réponse libre.
+* Un bouton pour consulter son carnet.
+* Un bouton pour consulter les preuves accessibles.
+* Un indicateur discret de pression.
+* Un historique des déclarations.
+
+Je veux surtout que l’interface ne révèle pas au joueur les contradictions que l’enquêteur n’a pas encore découvertes.
+
+Il doit avoir son propre carnet, tandis que l’enquêteur possède son propre dossier.
+
+16. Le premier scénario que je construirais
+
+Pour tester toutes ces mécaniques, je créerais un scénario unique, mais extrêmement bien travaillé.
+
+DOSSIER 001
+
+La dernière soirée
+
+Une nuit. Trois suspects. Un mort. Et plusieurs versions de la même histoire.
+
+Synopsis
+
+Antoine Morel, un homme d’affaires de 42 ans, est retrouvé mort dans son appartement à 22 h 40.
+
+Selon les premières estimations, le décès aurait eu lieu entre 20 h et 22 h.
+
+Tu fais partie des trois dernières personnes ayant été en contact avec lui.
+
+Tu es convoqué pour expliquer où tu te trouvais ce soir-là.
+
+Mais tu as une chose à cacher.
+
+Les personnages
+
+* Antoine Morel : la victime.
+* Marc : ton ami.
+* Sophie : une connaissance de la victime.
+* L’enquêteur : chargé de l’affaire.
+* Toi : le suspect.
+
+Les secrets possibles
+
+Le scénario peut proposer plusieurs configurations :
+
+* Tu as réellement rencontré Antoine, mais tu refuses de le reconnaître.
+* Tu étais ailleurs, mais tu protèges Marc.
+* Tu as commis le crime et préparé un alibi.
+* Tu es innocent, mais tu caches une relation secrète avec Sophie.
+
+Ces configurations changent la vérité du scénario, les preuves disponibles et les réactions des personnages.
+
+Exemple de progression
+
+Séance	Événement
+1	Tu déclares être au cinéma
+2	Un témoin contredit ton horaire
+3	Une caméra révèle un détail inattendu
+
+Le scénario devra prévoir plusieurs chemins, et pas seulement une succession de questions identiques pour tous les joueurs.
+
+17. Le véritable MVP : ce que je construirais en premier
+
+Je ne commencerais pas immédiatement par toutes les fonctionnalités précédentes.
+
+Le risque serait de passer plusieurs mois à développer une IA sophistiquée sans savoir si la mécanique principale est amusante.
+
+Je propose cette feuille de route :
+
+Phase 1 — Le cœur du jeu
+
+Priorité absolue
+
+Jours 1 à 4
+
+* Un scénario entièrement écrit à la main.
+* Un joueur suspect.
+* Un enquêteur.
+* Construction de l’alibi.
+* Trois séances.
+* Déclarations enregistrées.
+* Base de faits.
+* Détection des contradictions par règles.
+    Phase 2 — L’intelligence
+    Jours 5 à 8
+* Intégration du modèle local.
+* Compréhension du langage naturel.
+* Extraction structurée des faits.
+* Correction des erreurs d’interprétation.
+* Reformulation des questions.
+* Gestion des réponses ambiguës.
+    Phase 3 — L’expérience immersive
+    Jours 9 à 12
+* Interface d’interrogatoire.
+* Carnet du suspect.
+* Dossier de preuves.
+* Révélations progressives.
+* Pression et crédibilité.
+* Écran de résultats.
+    Phase 4 — Les tests et l’équilibrage
+    Jours 13 à 18
+* Tester les contradictions complexes.
+* Tester les mensonges et omissions.
+* Tester les preuves trompeuses.
+* Vérifier que l’enquêteur ne connaît pas les secrets cachés.
+* Tester sur différents appareils.
+* Optimiser le chargement du modèle.
+
+Le délai de 2 à 3 semaines est envisageable pour ce prototype, à condition de limiter le scénario et de ne pas chercher à développer le multijoueur ou la génération automatique d’affaires dès le départ.
+
+18. Mes cinq recommandations les plus importantes
+
+Voici les cinq éléments que je considère comme indispensables pour que le jeu ait une vraie identité.
+
+1. La vérité doit être indépendante des déclarations.
+
+Le jeu sait ce qui s’est réellement passé. Le joueur sait ce qu’il a fait. L’enquêteur ne sait que ce qu’il a découvert. Ces trois perspectives doivent rester séparées.
+
+2. L’enquêteur doit avoir une mémoire imparfaite, mais pas le moteur.
+
+Le moteur connaît toutes les informations. L’enquêteur ne peut utiliser que les informations accessibles dans son dossier. Cela évite qu’il devienne omniscient.
+
+3. Les mensonges doivent avoir des conséquences à long terme.
+
+Une petite phrase prononcée pendant la première séance peut provoquer une confrontation pendant la troisième.
+
+4. Il faut pouvoir gagner sans être totalement honnête.
+
+C’est l’essence même de ton idée. L’innocent qui cache un secret doit avoir autant de possibilités de jeu que le véritable coupable.
+
+5. Il faut que le jeu soit intéressant même sans IA.
+
+Le moteur de jeu doit fonctionner intégralement avec des questions préécrites, des choix et des règles. L’IA améliore l’expérience, elle ne doit jamais être indispensable au fonctionnement du jeu.
+
+19. Ma vision finale
+
+Je vois trois grandes directions pour faire grandir LE FAUX ALIBI.
+
+Mode solo
+
+Tu affrontes différents enquêteurs et différents dossiers.
+
+Mode multijoueur
+
+Un joueur ment, l’autre enquête. Le bluff devient humain.
+
+Mode dossiers infinis
+
+Des affaires recombinées et des situations différentes.
+
+Mode extrême
+
+Enquêteurs plus agressifs, preuves complexes et secrets multiples.
+
+La fonctionnalité que je garderais comme signature du jeu
+
+Le joueur doit pouvoir perdre à cause d’un détail qu’il a lui-même inventé plusieurs séances auparavant.
+
+C’est ce qui différencierait vraiment LE FAUX ALIBI d’un jeu de dialogue classique.
+
+Tu peux oublier une question, improviser une réponse, modifier ton histoire, essayer de manipuler l’enquêteur… mais le jeu, lui, se souvient de tout.
+
+Et quand l’enquêteur ressort une phrase que tu as prononcée 40 minutes plus tôt, tu comprends immédiatement que chaque mot comptait.
+
+Ma recommandation : construisons d’abord un moteur d’enquête déterministe extrêmement solide, puis ajoutons l’IA locale comme couche conversationnelle. C’est cette architecture qui permettra ensuite de multiplier les scénarios, les enquêteurs et les modes de jeu sans devoir reconstruire tout le projet.
