@@ -188,7 +188,8 @@ export function loadSavedCampaignState(storyId?: StoryId): GameState | null {
     if (
       resolvedStory === 'dernier_vernissage' &&
       parsed.level === 1 &&
-      (parsed.facts.length === 0 || parsed.activeSpeaker === 'phone' || Boolean(parsed.activeNotification))
+      parsed.facts.length === 0 &&
+      (parsed.activeSpeaker === 'phone' || Boolean(parsed.activeNotification))
     ) {
       const fresh = createInitialCampaignState(parsed.aiAvailable ?? null, 'dernier_vernissage');
       const migrated: GameState = {
@@ -344,7 +345,8 @@ export function startOrSwitchLevel(
   const level = getStoryLevel(targetLevel, state.storyId);
   const nextTimeline = [...state.timelineEvents];
   const levelStartId = `tl_lvl_${targetLevel}`;
-  if (!nextTimeline.some((t) => t.id === levelStartId)) {
+  const hasOpeningEvent = targetLevel === 1 && nextTimeline.some((t) => t.id === 'tl_start');
+  if (!hasOpeningEvent && !nextTimeline.some((t) => t.id === levelStartId)) {
     nextTimeline.push({
       id: levelStartId,
       level: targetLevel,
@@ -419,8 +421,16 @@ export function extractNarrativeReplyLocally(
   for (const opt of prompt.suggestions) {
     let score = 0;
     for (const kw of opt.keywords) {
-      if (norm.includes(normalizeText(kw))) {
-        score += 1;
+      const nkw = normalizeText(kw);
+      if (nkw && norm.includes(nkw)) {
+        // Avoid double-counting substrings of another matched keyword (e.g. 'quoi' inside 'pourquoi')
+        const dominated = opt.keywords.some((other) => {
+          const no = normalizeText(other);
+          return no.length > nkw.length && no.includes(nkw) && norm.includes(no);
+        });
+        if (!dominated) {
+          score += 1;
+        }
       }
     }
     if (score > bestScore) {
@@ -429,7 +439,12 @@ export function extractNarrativeReplyLocally(
     }
   }
 
-  if (bestOption && bestScore > 0) {
+  const strongDefiant =
+    norm.includes('avocat') ||
+    norm.includes('accusez') ||
+    norm.includes('regarde pas');
+
+  if (bestOption && bestScore > 0 && !(strongDefiant && bestScore <= 1 && bestOption.attitude !== 'defiant')) {
     return {
       fieldKey: prompt.fieldKey,
       fieldLabel: prompt.fieldLabel,
@@ -677,10 +692,11 @@ export function submitPlayerReply(
       ? '… (Tu soutiens son regard sans ajouter un mot.)'
       : `« ${extraction.rawAnswer} »`;
 
+  const baseDlgId = `dlg_${Date.now()}_${state.dialogue.length}_${beat.id}`;
   const nextDialogue = [
     ...state.dialogue,
     {
-      id: `dlg_${Date.now()}_beat`,
+      id: `${baseDlgId}_beat`,
       level: state.level,
       sceneId: scene.id,
       speaker: beat.speaker,
@@ -690,7 +706,7 @@ export function submitPlayerReply(
       tactic: prompt.tactic,
     },
     {
-      id: `dlg_${Date.now()}_player`,
+      id: `${baseDlgId}_player`,
       level: state.level,
       sceneId: scene.id,
       speaker: 'player' as const,
@@ -700,7 +716,7 @@ export function submitPlayerReply(
       contradictionDiscovered: contradictionReason,
     },
     {
-      id: `dlg_${Date.now()}_react`,
+      id: `${baseDlgId}_react`,
       level: state.level,
       sceneId: scene.id,
       speaker: reactionSpeaker,
@@ -834,6 +850,7 @@ export function advanceNarrativeBeat(state: GameState): GameState {
   // 2. If there's a conditional follow-up beat queued after NPC reaction
   if (state.subStage === 'npc_reacting' && state.queuedFollowUpBeat) {
     const fu = state.queuedFollowUpBeat;
+    const scene = getActiveScene(state);
     const next: GameState = {
       ...state,
       subStage: 'npc_reacting',
@@ -844,6 +861,17 @@ export function advanceNarrativeBeat(state: GameState): GameState {
       activeStageDirection: '',
       activeCameraFocus: fu.speaker === 'sophie' ? 'secondary' : 'inspector',
       queuedFollowUpBeat: null,
+      dialogue: [
+        ...state.dialogue,
+        {
+          id: `dlg_${Date.now()}_${state.dialogue.length}_followup`,
+          level: state.level,
+          sceneId: scene.id,
+          speaker: fu.speaker,
+          speakerLabel: fu.speakerLabel,
+          text: fu.text,
+        },
+      ],
     };
     saveCampaignState(next);
     return next;

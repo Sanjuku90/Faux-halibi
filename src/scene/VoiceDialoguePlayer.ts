@@ -26,6 +26,7 @@ class VoiceDialoguePlayer {
   private ctx: AudioContext | null = null;
   private masterGain: GainNode | null = null;
   private contextUnlocked = false;
+  private hasUserGesture = false;
   private speechPrimed = false;
 
   private activeSource: AudioBufferSourceNode | null = null;
@@ -68,6 +69,7 @@ class VoiceDialoguePlayer {
    */
   public unlock(): void {
     if (typeof window === 'undefined') return;
+    this.hasUserGesture = true;
 
     this.ensureContext();
     if (this.ctx) {
@@ -127,7 +129,7 @@ class VoiceDialoguePlayer {
   }
 
   private ensureContext(): AudioContext | null {
-    if (typeof window === 'undefined') return null;
+    if (typeof window === 'undefined' || !this.hasUserGesture) return null;
     if (!this.ctx) {
       const AudioCtx =
         window.AudioContext ||
@@ -222,7 +224,7 @@ class VoiceDialoguePlayer {
 
   public async speak(req: SpeakRequest): Promise<void> {
     this.stop();
-    if (!this.enabled) return;
+    if (!this.enabled || !this.hasUserGesture) return;
 
     const clean = req.text.replace(/[«»]/g, '').trim();
     if (!clean || req.speaker === 'player') return;

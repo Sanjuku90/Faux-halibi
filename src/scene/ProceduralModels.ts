@@ -20,6 +20,7 @@ export interface InspectorRig {
   root: THREE.Group;
   chairGroup: THREE.Group;
   legsGroup: THREE.Group;
+  seatedLegsGroup: THREE.Group;
   upperBody: THREE.Group;
   headGroup: THREE.Group;
   browGroup: THREE.Group;
@@ -38,6 +39,11 @@ export interface InspectorRig {
   trouserMat: THREE.MeshStandardMaterial;
   glassesGroup: THREE.Group;
   longHairBack: THREE.Group;
+  tieGroup: THREE.Group;
+  scarfGroup: THREE.Group;
+  badgeGroup: THREE.Group;
+  tousledHairGroup: THREE.Group;
+  notepadGroup: THREE.Group;
 }
 
 export interface TapeRecorderRig {
@@ -57,6 +63,7 @@ export interface DeskLampRig {
 export interface SmartphonePropRig {
   root: THREE.Group;
   screenMat: THREE.MeshStandardMaterial;
+  screenLight: THREE.PointLight;
 }
 
 export interface StreetCarRig {
@@ -71,6 +78,7 @@ export interface ArtGalleryRig {
   root: THREE.Group;
   policeBlueLight: THREE.PointLight;
   policeRedLight: THREE.PointLight;
+  forensicFlashLight: THREE.PointLight;
   cordonTape: THREE.Mesh;
   spotlightCenter: THREE.SpotLight;
 }
@@ -396,76 +404,179 @@ export function createInspectorMoreau(): InspectorRig {
   };
   buildLeg(-0.095);
   buildLeg(0.095);
-  const pelvis = new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.16, 0.14, 18), trouserMat);
-  pelvis.scale.set(1.15, 1, 0.72);
-  pelvis.position.set(0, 0.85, 0.02);
+  const pelvis = new THREE.Mesh(new THREE.CylinderGeometry(0.154, 0.146, 0.14, 18), trouserMat);
+  pelvis.scale.set(1.1, 1, 0.68);
+  pelvis.position.set(0, 0.87, 0.02);
   legsGroup.add(pelvis);
   root.add(legsGroup);
+
+  // Seated hips + thighs + calves (shown when seated on chair or car seat)
+  const seatedLegsGroup = new THREE.Group();
+  const seatedPelvis = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.175, 0.165, 0.14, 18),
+    trouserMat,
+  );
+  seatedPelvis.scale.set(1.18, 1, 0.76);
+  seatedPelvis.position.set(0, 0.5, 0.02);
+  seatedLegsGroup.add(seatedPelvis);
+
+  for (const sx of [-0.095, 0.095]) {
+    const thigh = new THREE.Mesh(
+      new THREE.CapsuleGeometry(0.068, 0.28, 8, 12),
+      trouserMat,
+    );
+    thigh.rotation.x = Math.PI / 2 - 0.08;
+    thigh.position.set(sx, 0.485, 0.19);
+    thigh.castShadow = true;
+    seatedLegsGroup.add(thigh);
+
+    const calf = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.06, 0.048, 0.38, 12),
+      trouserMat,
+    );
+    calf.position.set(sx, 0.27, 0.34);
+    seatedLegsGroup.add(calf);
+
+    const seatedShoe = new THREE.Mesh(
+      new THREE.BoxGeometry(0.086, 0.052, 0.17),
+      shoeMat,
+    );
+    seatedShoe.position.set(sx, 0.05, 0.38);
+    seatedLegsGroup.add(seatedShoe);
+  }
+  root.add(seatedLegsGroup);
 
   // Upper body assembly
   const upperBody = new THREE.Group();
   upperBody.position.set(0, 0.51, 0.02);
 
-  // Tapered tailored jacket torso
+  // Tapered tailored jacket torso (coat hem extends cleanly over pelvis, smooth shoulder taper)
   const torso = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.215, 0.185, 0.52, 24),
+    new THREE.CylinderGeometry(0.178, 0.17, 0.55, 24),
     coatMat,
   );
-  torso.scale.set(1.22, 1, 0.72);
-  torso.position.y = 0.26;
+  torso.scale.set(1.16, 1, 0.7);
+  torso.position.y = 0.24;
   torso.castShadow = true;
   upperBody.add(torso);
 
   const shoulders = new THREE.Mesh(
-    new THREE.CapsuleGeometry(0.108, 0.33, 10, 18),
+    new THREE.CapsuleGeometry(0.102, 0.29, 10, 18),
     coatMat,
   );
   shoulders.rotation.z = Math.PI / 2;
-  shoulders.scale.set(0.92, 1.0, 0.88);
-  shoulders.position.y = 0.465;
+  shoulders.scale.set(0.95, 1.0, 0.92);
+  shoulders.position.y = 0.455;
   shoulders.castShadow = true;
   upperBody.add(shoulders);
 
-  // Shirt front & crisp collar
-  const shirt = new THREE.Mesh(new THREE.BoxGeometry(0.135, 0.24, 0.04), shirtMat);
-  shirt.position.set(0, 0.415, 0.128);
+  // Subtle jacket breast-pocket welt & coat buttons for crisp tailored silhouette
+  const welt = new THREE.Mesh(new THREE.BoxGeometry(0.054, 0.01, 0.01), coatMat);
+  welt.position.set(0.105, 0.405, 0.145);
+  welt.rotation.y = 0.12;
+  upperBody.add(welt);
+
+  for (const by of [0.26, 0.17]) {
+    const btn = new THREE.Mesh(new THREE.CylinderGeometry(0.009, 0.009, 0.008, 12), trouserMat);
+    btn.rotation.x = Math.PI / 2;
+    btn.position.set(0, by, 0.132);
+    upperBody.add(btn);
+  }
+
+  // Crisp shirt front & collar band matched to torso taper (zero Z-fighting or jagged lapel twist)
+  const shirt = new THREE.Mesh(new THREE.BoxGeometry(0.096, 0.22, 0.018), shirtMat);
+  shirt.position.set(0, 0.415, 0.138);
+  shirt.rotation.x = -0.042;
   upperBody.add(shirt);
 
-  const collarLeft = new THREE.Mesh(new THREE.BoxGeometry(0.055, 0.045, 0.03), shirtMat);
-  collarLeft.position.set(-0.042, 0.53, 0.088);
-  collarLeft.rotation.set(0.2, 0.25, -0.35);
+  const collarBand = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.068, 0.042, 18), shirtMat);
+  collarBand.position.set(0, 0.525, 0.024);
+  upperBody.add(collarBand);
+
+  const collarLeft = new THREE.Mesh(new THREE.BoxGeometry(0.044, 0.034, 0.016), shirtMat);
+  collarLeft.position.set(-0.03, 0.522, 0.105);
+  collarLeft.rotation.set(0.24, 0, -0.34);
   upperBody.add(collarLeft);
 
-  const collarRight = new THREE.Mesh(new THREE.BoxGeometry(0.055, 0.045, 0.03), shirtMat);
-  collarRight.position.set(0.042, 0.53, 0.088);
-  collarRight.rotation.set(0.2, -0.25, 0.35);
+  const collarRight = new THREE.Mesh(new THREE.BoxGeometry(0.044, 0.034, 0.016), shirtMat);
+  collarRight.position.set(0.03, 0.522, 0.105);
+  collarRight.rotation.set(0.24, 0, 0.34);
   upperBody.add(collarRight);
 
-  // Jacket V-lapels
-  const lapelGeo = new THREE.BoxGeometry(0.062, 0.25, 0.026);
+  // Tailored jacket V-lapels lying cleanly flush over shirt edges
+  const lapelGeo = new THREE.BoxGeometry(0.052, 0.23, 0.016);
   const lapelLeft = new THREE.Mesh(lapelGeo, coatMat);
-  lapelLeft.position.set(-0.072, 0.415, 0.138);
-  lapelLeft.rotation.set(-0.05, 0.18, -0.26);
+  lapelLeft.position.set(-0.064, 0.415, 0.149);
+  lapelLeft.rotation.set(-0.042, 0, -0.24);
   upperBody.add(lapelLeft);
 
   const lapelRight = new THREE.Mesh(lapelGeo, coatMat);
-  lapelRight.position.set(0.072, 0.415, 0.138);
-  lapelRight.rotation.set(-0.05, -0.18, 0.26);
+  lapelRight.position.set(0.064, 0.415, 0.149);
+  lapelRight.rotation.set(-0.042, 0, 0.24);
   upperBody.add(lapelRight);
 
-  // Tie + tie knot + metallic clip
-  const tie = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.024, 0.23, 8), tieMat);
+  // Tie + tie knot + metallic clip (hidden when scarfGroup or casual collar is active)
+  const tieGroup = new THREE.Group();
+  const tie = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.024, 0.22, 8), tieMat);
   tie.scale.set(1, 1, 0.45);
-  tie.position.set(0, 0.36, 0.149);
-  upperBody.add(tie);
+  tie.position.set(0, 0.365, 0.163);
+  tieGroup.add(tie);
 
   const tieKnot = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.013, 0.03, 8), tieMat);
-  tieKnot.position.set(0, 0.485, 0.148);
-  upperBody.add(tieKnot);
+  tieKnot.position.set(0, 0.485, 0.162);
+  tieGroup.add(tieKnot);
 
   const tieClip = new THREE.Mesh(new THREE.BoxGeometry(0.036, 0.006, 0.008), metalMat);
-  tieClip.position.set(0.004, 0.365, 0.158);
-  upperBody.add(tieClip);
+  tieClip.position.set(0.004, 0.37, 0.172);
+  tieGroup.add(tieClip);
+  upperBody.add(tieGroup);
+
+  // Draped silk scarf for Sophie Laurent / Claire Beaumont
+  const scarfGroup = new THREE.Group();
+  const scarfRing = new THREE.Mesh(new THREE.TorusGeometry(0.076, 0.02, 10, 22), tieMat);
+  scarfRing.rotation.x = Math.PI / 2 - 0.08;
+  scarfRing.position.set(0, 0.528, 0.026);
+  scarfGroup.add(scarfRing);
+  const scarfTail = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.175, 0.018), tieMat);
+  scarfTail.position.set(0.024, 0.405, 0.165);
+  scarfTail.rotation.set(-0.04, 0, -0.1);
+  scarfGroup.add(scarfTail);
+  scarfGroup.visible = false;
+  upperBody.add(scarfGroup);
+
+  // Police chest badge + metallic epaulette accents (for Delcourt on crime scene & Police Agent)
+  const badgeGroup = new THREE.Group();
+  const brassBadgeMat = new THREE.MeshStandardMaterial({
+    color: 0xd4af37,
+    roughness: 0.24,
+    metalness: 0.9,
+  });
+  const lanyard = new THREE.Mesh(new THREE.TorusGeometry(0.08, 0.004, 6, 20), trouserMat);
+  lanyard.rotation.x = Math.PI / 2 - 0.15;
+  lanyard.position.set(0, 0.51, 0.024);
+  badgeGroup.add(lanyard);
+  const badgePlate = new THREE.Mesh(new THREE.BoxGeometry(0.044, 0.058, 0.008), brassBadgeMat);
+  badgePlate.position.set(-0.105, 0.37, 0.162);
+  badgeGroup.add(badgePlate);
+  badgeGroup.visible = false;
+  upperBody.add(badgeGroup);
+
+  // Compact investigator notepad (attached to leftArm below so it follows the hand)
+  const notepadGroup = new THREE.Group();
+  const padCover = new THREE.Mesh(
+    new THREE.BoxGeometry(0.11, 0.008, 0.145),
+    new THREE.MeshStandardMaterial({ color: 0x1e2430, roughness: 0.72 }),
+  );
+  notepadGroup.add(padCover);
+  const padPaper = new THREE.Mesh(
+    new THREE.BoxGeometry(0.098, 0.004, 0.132),
+    new THREE.MeshStandardMaterial({ color: 0xf1ede4, roughness: 0.9 }),
+  );
+  padPaper.position.y = 0.005;
+  notepadGroup.add(padPaper);
+  notepadGroup.position.set(0.09, -0.165, 0.45);
+  notepadGroup.rotation.set(0.18, 0.18, 0.04);
+  notepadGroup.visible = false;
 
   // Sculpted neck
   const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.056, 0.066, 0.11, 18), skinMat);
@@ -517,14 +628,14 @@ export function createInspectorMoreau(): InspectorRig {
   hairCascade.position.set(0, -0.08, -0.015);
   longHairBack.add(hairCascade);
 
-  const leftSideWave = new THREE.Mesh(new THREE.CapsuleGeometry(0.036, 0.17, 8, 12), hairMat);
-  leftSideWave.position.set(-0.105, -0.065, -0.012);
-  leftSideWave.rotation.z = -0.1;
+  const leftSideWave = new THREE.Mesh(new THREE.CapsuleGeometry(0.03, 0.16, 8, 12), hairMat);
+  leftSideWave.position.set(-0.092, -0.068, -0.044);
+  leftSideWave.rotation.set(0.06, 0, -0.08);
   longHairBack.add(leftSideWave);
 
-  const rightSideWave = new THREE.Mesh(new THREE.CapsuleGeometry(0.036, 0.17, 8, 12), hairMat);
-  rightSideWave.position.set(0.105, -0.065, -0.012);
-  rightSideWave.rotation.z = 0.1;
+  const rightSideWave = new THREE.Mesh(new THREE.CapsuleGeometry(0.03, 0.16, 8, 12), hairMat);
+  rightSideWave.position.set(0.092, -0.068, -0.044);
+  rightSideWave.rotation.set(0.06, 0, 0.08);
   longHairBack.add(rightSideWave);
 
   const chignon = new THREE.Mesh(new THREE.SphereGeometry(0.065, 16, 14), hairMat);
@@ -534,6 +645,27 @@ export function createInspectorMoreau(): InspectorRig {
 
   longHairBack.visible = false;
   headGroup.add(longHairBack);
+
+  // Clean sculpted swept crown wave + neat side-temple locks (keeps forehead clear of blobs)
+  const tousledHairGroup = new THREE.Group();
+  const sweepWave = new THREE.Mesh(new THREE.SphereGeometry(0.072, 16, 12), hairMat);
+  sweepWave.scale.set(1.52, 0.44, 1.04);
+  sweepWave.position.set(0.008, 0.118, 0.026);
+  sweepWave.rotation.set(0.2, 0.1, -0.14);
+  tousledHairGroup.add(sweepWave);
+
+  const leftTempleLock = new THREE.Mesh(new THREE.CapsuleGeometry(0.011, 0.042, 6, 10), hairMat);
+  leftTempleLock.position.set(-0.095, 0.032, 0.008);
+  leftTempleLock.rotation.z = -0.1;
+  tousledHairGroup.add(leftTempleLock);
+
+  const rightTempleLock = new THREE.Mesh(new THREE.CapsuleGeometry(0.011, 0.042, 6, 10), hairMat);
+  rightTempleLock.position.set(0.095, 0.032, 0.008);
+  rightTempleLock.rotation.z = 0.1;
+  tousledHairGroup.add(rightTempleLock);
+
+  tousledHairGroup.visible = false;
+  headGroup.add(tousledHairGroup);
 
   // Sculpted nose bridge + tip
   const noseBridge = new THREE.Mesh(
@@ -641,40 +773,61 @@ export function createInspectorMoreau(): InspectorRig {
 
   upperBody.add(headGroup);
 
-  // Articulated arms with shirt cuffs & wristwatch
+  // Seamlessly jointed articulated arms with rounded shoulder caps, elbows & desk-cleared wrists
+  const upVec = new THREE.Vector3(0, 1, 0);
+  const buildLimbSegment = (
+    from: THREE.Vector3,
+    to: THREE.Vector3,
+    rTop: number,
+    rBot: number,
+    mat: THREE.Material,
+  ) => {
+    const dir = new THREE.Vector3().subVectors(to, from);
+    const len = dir.length();
+    const mesh = new THREE.Mesh(new THREE.CylinderGeometry(rTop, rBot, len, 14), mat);
+    mesh.position.copy(from).addScaledVector(dir, 0.5);
+    mesh.quaternion.setFromUnitVectors(upVec, dir.clone().normalize());
+    mesh.castShadow = true;
+    return mesh;
+  };
+
   const buildArm = (side: -1 | 1, withPen: boolean) => {
     const arm = new THREE.Group();
-    arm.position.set(side * 0.24, 0.43, 0.05);
+    arm.position.set(side * 0.215, 0.445, 0.03);
 
-    const upper = new THREE.Mesh(new THREE.CylinderGeometry(0.052, 0.045, 0.28, 14), coatMat);
-    upper.position.set(0, -0.1, 0.08);
-    upper.rotation.x = -0.75;
-    upper.castShadow = true;
-    arm.add(upper);
+    const shoulderPos = new THREE.Vector3(0, 0, 0);
+    const elbowPos = new THREE.Vector3(side * 0.015, -0.165, 0.165);
+    const wristPos = new THREE.Vector3(-side * 0.075, -0.155, 0.39);
+    const wristDir = new THREE.Vector3().subVectors(wristPos, elbowPos).normalize();
 
-    const fore = new THREE.Mesh(new THREE.CylinderGeometry(0.042, 0.035, 0.27, 14), coatMat);
-    fore.position.set(-side * 0.05, -0.17, 0.285);
-    fore.rotation.x = Math.PI / 2 - 0.1;
-    fore.rotation.z = side * 0.25;
-    fore.castShadow = true;
-    arm.add(fore);
+    const shoulderCap = new THREE.Mesh(new THREE.SphereGeometry(0.064, 14, 12), coatMat);
+    shoulderCap.position.copy(shoulderPos);
+    shoulderCap.castShadow = true;
+    arm.add(shoulderCap);
+
+    arm.add(buildLimbSegment(shoulderPos, elbowPos, 0.056, 0.047, coatMat));
+
+    const elbowCap = new THREE.Mesh(new THREE.SphereGeometry(0.047, 14, 12), coatMat);
+    elbowCap.position.copy(elbowPos);
+    elbowCap.castShadow = true;
+    arm.add(elbowCap);
+
+    arm.add(buildLimbSegment(elbowPos, wristPos, 0.045, 0.036, coatMat));
 
     const cuff = new THREE.Mesh(new THREE.CylinderGeometry(0.036, 0.035, 0.022, 12), shirtMat);
-    cuff.position.set(-side * 0.08, -0.18, 0.395);
-    cuff.rotation.x = Math.PI / 2 - 0.1;
-    cuff.rotation.z = side * 0.25;
+    cuff.position.copy(wristPos).addScaledVector(wristDir, 0.008);
+    cuff.quaternion.setFromUnitVectors(upVec, wristDir);
     arm.add(cuff);
 
     const hand = new THREE.Mesh(new THREE.SphereGeometry(0.033, 14, 12), skinMat);
     hand.scale.set(0.95, 0.62, 1.32);
-    hand.position.set(-side * 0.09, -0.182, 0.435);
+    hand.position.copy(wristPos).addScaledVector(wristDir, 0.046);
     arm.add(hand);
 
     if (side === -1) {
       const watch = new THREE.Mesh(new THREE.CylinderGeometry(0.038, 0.038, 0.014, 14), metalMat);
-      watch.position.set(-side * 0.082, -0.181, 0.408);
-      watch.rotation.x = Math.PI / 2 - 0.1;
-      watch.rotation.z = side * 0.25;
+      watch.position.copy(wristPos).addScaledVector(wristDir, 0.018);
+      watch.quaternion.setFromUnitVectors(upVec, wristDir);
       arm.add(watch);
     }
 
@@ -683,7 +836,7 @@ export function createInspectorMoreau(): InspectorRig {
       const pen = new THREE.Mesh(new THREE.CylinderGeometry(0.0045, 0.0038, 0.14, 10), metalMat);
       pen.rotation.x = Math.PI / 2.2;
       pen.rotation.z = 0.35;
-      pen.position.set(-0.1, -0.165, 0.47);
+      pen.position.set(-0.085, -0.14, 0.455);
       arm.add(pen);
       penMeshRef = pen;
     }
@@ -697,6 +850,7 @@ export function createInspectorMoreau(): InspectorRig {
   const leftArm = leftBuilt.arm;
   const rightArm = rightBuilt.arm;
   const penMesh = rightBuilt.penMeshRef;
+  leftArm.add(notepadGroup);
 
   root.add(upperBody);
 
@@ -704,6 +858,7 @@ export function createInspectorMoreau(): InspectorRig {
     root,
     chairGroup,
     legsGroup,
+    seatedLegsGroup,
     upperBody,
     headGroup,
     browGroup,
@@ -722,6 +877,11 @@ export function createInspectorMoreau(): InspectorRig {
     trouserMat,
     glassesGroup,
     longHairBack,
+    tieGroup,
+    scarfGroup,
+    badgeGroup,
+    tousledHairGroup,
+    notepadGroup,
   };
 }
 
@@ -752,7 +912,19 @@ export function createSmartphoneProp(): SmartphonePropRig {
   screen.position.y = 0.0056;
   root.add(screen);
 
-  return { root, screenMat };
+  // Soft blue screen glow illuminating nearby desk surface on incoming messages
+  const screenLight = new THREE.PointLight(0x60a5fa, 0.35, 0.85, 1.8);
+  screenLight.position.set(0, 0.09, 0);
+  root.add(screenLight);
+
+  root.traverse((child) => {
+    if ((child as THREE.Mesh).isMesh) {
+      child.layers.enable(1);
+      child.userData.decorId = 'smartphone';
+    }
+  });
+
+  return { root, screenMat, screenLight };
 }
 
 export function createApartmentEnvironment(anisotropy: number): THREE.Group {
@@ -822,6 +994,14 @@ export function createApartmentEnvironment(anisotropy: number): THREE.Group {
   mullion.position.set(-0.35, 1.75, -2.37);
   group.add(mullion);
 
+  // Subtle venetian blind slats near the upper window pane for nocturnal noir light breaks
+  for (let i = 0; i < 6; i++) {
+    const slat = new THREE.Mesh(new THREE.BoxGeometry(2.04, 0.014, 0.025), windowFrameMat);
+    slat.position.set(-0.35, 2.38 - i * 0.07, -2.36);
+    slat.rotation.x = 0.22;
+    group.add(slat);
+  }
+
   // TV screen on right-back wall
   const tvFrame = new THREE.Mesh(
     new THREE.BoxGeometry(1.45, 0.84, 0.05),
@@ -829,8 +1009,6 @@ export function createApartmentEnvironment(anisotropy: number): THREE.Group {
   );
   tvFrame.position.set(1.55, 1.55, -2.35);
   tvFrame.rotation.y = -0.28;
-  group.add(tvFrame);
-
   const tvGlow = new THREE.Mesh(
     new THREE.PlaneGeometry(1.36, 0.75),
     new THREE.MeshStandardMaterial({
@@ -840,18 +1018,36 @@ export function createApartmentEnvironment(anisotropy: number): THREE.Group {
       roughness: 0.2,
     }),
   );
-  tvGlow.position.set(1.54, 1.55, -2.32);
-  tvGlow.rotation.y = -0.28;
-  group.add(tvGlow);
+  tvGlow.position.set(0, 0, 0.028);
+  tvFrame.add(tvGlow);
+  group.add(tvFrame);
 
-  // Dark sofa silhouette behind table
+  // Sculpted sofa with cushions, armrests & accent pillow well clear of seating area
   const sofaMat = new THREE.MeshStandardMaterial({ color: 0x222630, roughness: 0.9 });
-  const sofaBase = new THREE.Mesh(new THREE.BoxGeometry(2.15, 0.36, 0.78), sofaMat);
-  sofaBase.position.set(0, 0.2, -1.06);
+  const cushionMat = new THREE.MeshStandardMaterial({ color: 0x282d3a, roughness: 0.86 });
+  const sofaBase = new THREE.Mesh(new THREE.BoxGeometry(2.15, 0.34, 0.72), sofaMat);
+  sofaBase.position.set(0, 0.18, -1.48);
   group.add(sofaBase);
   const sofaBack = new THREE.Mesh(new THREE.BoxGeometry(2.15, 0.44, 0.22), sofaMat);
-  sofaBack.position.set(0, 0.55, -1.35);
+  sofaBack.position.set(0, 0.55, -1.75);
   group.add(sofaBack);
+  for (const ax of [-0.98, 0.98]) {
+    const armrest = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.46, 0.74), sofaMat);
+    armrest.position.set(ax, 0.34, -1.48);
+    group.add(armrest);
+  }
+  for (const cx of [-0.56, 0, 0.56]) {
+    const cushion = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.09, 0.54), cushionMat);
+    cushion.position.set(cx, 0.385, -1.43);
+    group.add(cushion);
+  }
+  const throwPillow = new THREE.Mesh(
+    new THREE.BoxGeometry(0.28, 0.26, 0.1),
+    new THREE.MeshStandardMaterial({ color: 0x5b3a29, roughness: 0.85 }),
+  );
+  throwPillow.position.set(-0.74, 0.54, -1.56);
+  throwPillow.rotation.set(-0.2, 0.22, 0.14);
+  group.add(throwPillow);
 
   // Warm standing floor lamp on left
   const brass = new THREE.MeshStandardMaterial({ color: 0x9c7a44, roughness: 0.35, metalness: 0.82 });
@@ -871,6 +1067,14 @@ export function createApartmentEnvironment(anisotropy: number): THREE.Group {
   shade.position.set(-1.38, 1.58, -1.1);
   group.add(shade);
 
+  const floorLampLight = new THREE.PointLight(0xf59e0b, 1.9, 6.0, 1.5);
+  floorLampLight.position.set(-1.38, 1.55, -1.0);
+  group.add(floorLampLight);
+
+  const tvBounceLight = new THREE.PointLight(0x60a5fa, 0.85, 4.5, 1.6);
+  tvBounceLight.position.set(1.45, 1.5, -1.9);
+  group.add(tvBounceLight);
+
   return group;
 }
 
@@ -879,28 +1083,54 @@ export function createStreetCarEnvironment(anisotropy: number): StreetCarRig {
 
   // Wet nocturnal asphalt road extending ahead
   const road = new THREE.Mesh(
-    new THREE.PlaneGeometry(14, 16),
+    new THREE.PlaneGeometry(16, 18),
     new THREE.MeshPhysicalMaterial({
       map: createAsphaltRainTexture(anisotropy),
-      roughness: 0.28,
+      roughness: 0.26,
       metalness: 0.08,
-      clearcoat: 0.65,
-      clearcoatRoughness: 0.2,
+      clearcoat: 0.7,
+      clearcoatRoughness: 0.18,
     }),
   );
   road.rotation.x = -Math.PI / 2;
-  road.position.set(0, 0.012, -3.5);
+  road.position.set(0, 0.012, -4.5);
   root.add(road);
 
-  // Dark sidewalk curb + distant Parisian facades
-  const buildingMat = new THREE.MeshStandardMaterial({ color: 0x11151d, roughness: 0.92 });
-  const leftFacade = new THREE.Mesh(new THREE.BoxGeometry(2.8, 5.2, 10), buildingMat);
-  leftFacade.position.set(-4.2, 2.6, -4.5);
+  // Parisian riverfront / street facades with warm lit nocturnal apartment windows
+  const buildingMat = new THREE.MeshStandardMaterial({ color: 0x0f131b, roughness: 0.92 });
+  const leftFacade = new THREE.Mesh(new THREE.BoxGeometry(2.8, 5.4, 11), buildingMat);
+  leftFacade.position.set(-4.3, 2.7, -5.0);
   root.add(leftFacade);
 
-  const rightFacade = new THREE.Mesh(new THREE.BoxGeometry(2.8, 5.2, 10), buildingMat);
-  rightFacade.position.set(4.2, 2.6, -4.5);
+  const rightFacade = new THREE.Mesh(new THREE.BoxGeometry(2.8, 5.4, 11), buildingMat);
+  rightFacade.position.set(4.3, 2.7, -5.0);
   root.add(rightFacade);
+
+  const litWinWarm = new THREE.MeshStandardMaterial({
+    color: 0xfef3c7,
+    emissive: 0xf59e0b,
+    emissiveIntensity: 1.05,
+    roughness: 0.3,
+  });
+  const litWinCool = new THREE.MeshStandardMaterial({
+    color: 0xdbeafe,
+    emissive: 0x60a5fa,
+    emissiveIntensity: 0.65,
+    roughness: 0.3,
+  });
+  for (let i = 0; i < 6; i++) {
+    const wz = -2.2 - i * 1.4;
+    const wy = 1.6 + (i % 3) * 0.85;
+    const lw = new THREE.Mesh(new THREE.PlaneGeometry(0.32, 0.46), i % 2 === 0 ? litWinWarm : litWinCool);
+    lw.rotation.y = Math.PI / 2;
+    lw.position.set(-2.88, wy, wz);
+    root.add(lw);
+
+    const rw = new THREE.Mesh(new THREE.PlaneGeometry(0.32, 0.46), i % 3 === 0 ? litWinCool : litWinWarm);
+    rw.rotation.y = -Math.PI / 2;
+    rw.position.set(2.88, wy + 0.3, wz - 0.5);
+    root.add(rw);
+  }
 
   // Car hood silhouette outside windshield
   const carPaint = new THREE.MeshPhysicalMaterial({
@@ -910,23 +1140,26 @@ export function createStreetCarEnvironment(anisotropy: number): StreetCarRig {
     clearcoat: 0.9,
     clearcoatRoughness: 0.14,
   });
-  const hood = new THREE.Mesh(new THREE.BoxGeometry(1.95, 0.14, 1.35), carPaint);
-  hood.position.set(0, 0.72, -1.35);
-  hood.rotation.x = 0.06;
+  const hood = new THREE.Mesh(new THREE.BoxGeometry(1.96, 0.14, 1.18), carPaint);
+  hood.position.set(0, 0.72, -1.48);
+  hood.rotation.x = 0.05;
   root.add(hood);
 
-  // Animated windshield wipers at base of windshield
+  // Windshield slope angle (+0.507 rad tilts top toward +Z from cowl at z=-0.88,y=0.88 to roofHeader at z=-0.38,y=1.78)
+  const WINDSHIELD_SLOPE = 0.507;
+
+  // Animated windshield wipers lying flush along the windshield cowl
   const wiperMat = new THREE.MeshStandardMaterial({ color: 0x0b0e14, roughness: 0.45, metalness: 0.6 });
   const buildWiper = (pivotX: number) => {
     const pivot = new THREE.Group();
-    pivot.position.set(pivotX, 0.92, -0.76);
-    pivot.rotation.x = -0.35;
-    const arm = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.46, 0.014), wiperMat);
-    arm.position.set(0, 0.23, 0);
+    pivot.position.set(pivotX, 0.89, -0.87);
+    pivot.rotation.x = WINDSHIELD_SLOPE;
+    const arm = new THREE.Mesh(new THREE.BoxGeometry(0.018, 0.44, 0.012), wiperMat);
+    arm.position.set(0, 0.22, 0);
     pivot.add(arm);
-    const blade = new THREE.Mesh(new THREE.BoxGeometry(0.014, 0.34, 0.022), wiperMat);
-    blade.position.set(0.03, 0.34, 0.01);
-    blade.rotation.z = -0.15;
+    const blade = new THREE.Mesh(new THREE.BoxGeometry(0.014, 0.34, 0.018), wiperMat);
+    blade.position.set(0.024, 0.32, 0.006);
+    blade.rotation.z = -0.14;
     pivot.add(blade);
     root.add(pivot);
     return pivot;
@@ -934,14 +1167,84 @@ export function createStreetCarEnvironment(anisotropy: number): StreetCarRig {
   const wiperLeft = buildWiper(-0.55);
   const wiperRight = buildWiper(0.08);
 
-  // Soft-touch cabin dashboard & center console
+  // Full enclosed car floor pan, doors, B-pillars, rear bulkhead & roof headliner
+  const cabinCarpetMat = new THREE.MeshStandardMaterial({ color: 0x101319, roughness: 0.92 });
+  const doorTrimMat = new THREE.MeshStandardMaterial({ color: 0x171b24, roughness: 0.68, metalness: 0.15 });
   const dashMat = new THREE.MeshStandardMaterial({ color: 0x14171f, roughness: 0.62, metalness: 0.2 });
-  const dash = new THREE.Mesh(new THREE.BoxGeometry(2.05, 0.24, 0.56), dashMat);
-  dash.position.set(0, 0.78, -0.52);
+
+  const floorPan = new THREE.Mesh(new THREE.BoxGeometry(2.04, 0.12, 2.45), cabinCarpetMat);
+  floorPan.position.set(0, 0.12, 0.25);
+  root.add(floorPan);
+
+  // Left driver door panel + padded armrest + B-pillar + roof rail
+  const leftDoor = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.78, 2.35), doorTrimMat);
+  leftDoor.position.set(-0.98, 0.54, 0.22);
+  root.add(leftDoor);
+
+  const leftArmrest = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.08, 0.88), dashMat);
+  leftArmrest.position.set(-0.89, 0.68, 0.02);
+  root.add(leftArmrest);
+
+  const leftBPillar = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.96, 0.18), doorTrimMat);
+  leftBPillar.position.set(-0.98, 1.38, 0.56);
+  root.add(leftBPillar);
+
+  const leftRoofRail = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.1, 1.95), doorTrimMat);
+  leftRoofRail.position.set(-0.98, 1.8, 0.58);
+  root.add(leftRoofRail);
+
+  const sideWindowMat = new THREE.MeshPhysicalMaterial({
+    color: 0x93c5fd,
+    transparent: true,
+    opacity: 0.09,
+    roughness: 0.08,
+    clearcoat: 1.0,
+    side: THREE.DoubleSide,
+  });
+
+  const sideWindowGlassL = new THREE.Mesh(new THREE.PlaneGeometry(1.65, 0.82), sideWindowMat);
+  sideWindowGlassL.rotation.y = Math.PI / 2;
+  sideWindowGlassL.position.set(-0.98, 1.34, 0.12);
+  root.add(sideWindowGlassL);
+
+  // Right passenger door + B-pillar + roof rail + side glass
+  const rightDoor = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.78, 2.35), doorTrimMat);
+  rightDoor.position.set(0.98, 0.54, 0.22);
+  root.add(rightDoor);
+
+  const rightBPillar = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.96, 0.18), doorTrimMat);
+  rightBPillar.position.set(0.98, 1.38, 0.56);
+  root.add(rightBPillar);
+
+  const rightRoofRail = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.1, 1.95), doorTrimMat);
+  rightRoofRail.position.set(0.98, 1.8, 0.58);
+  root.add(rightRoofRail);
+
+  const sideWindowGlassR = new THREE.Mesh(new THREE.PlaneGeometry(1.65, 0.82), sideWindowMat);
+  sideWindowGlassR.rotation.y = Math.PI / 2;
+  sideWindowGlassR.position.set(0.98, 1.34, 0.12);
+  root.add(sideWindowGlassR);
+
+  // Rear bench bulkhead & roof headliner sealing the cabin behind the seats
+  const rearBulkhead = new THREE.Mesh(new THREE.BoxGeometry(1.96, 0.86, 0.16), cabinCarpetMat);
+  rearBulkhead.position.set(0, 0.58, 1.38);
+  root.add(rearBulkhead);
+
+  const roofHeadliner = new THREE.Mesh(new THREE.BoxGeometry(2.08, 0.08, 1.96), cabinCarpetMat);
+  roofHeadliner.position.set(0, 1.84, 0.58);
+  root.add(roofHeadliner);
+
+  // Soft-touch cabin dashboard & instrument cluster
+  const dash = new THREE.Mesh(new THREE.BoxGeometry(2.02, 0.36, 0.48), dashMat);
+  dash.position.set(0, 0.7, -0.68);
   root.add(dash);
 
-  const dashHood = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.11, 0.24), dashMat);
-  dashHood.position.set(-0.42, 0.92, -0.58);
+  const lowerDash = new THREE.Mesh(new THREE.BoxGeometry(2.02, 0.42, 0.3), cabinCarpetMat);
+  lowerDash.position.set(0, 0.36, -0.74);
+  root.add(lowerDash);
+
+  const dashHood = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.14, 0.24), dashMat);
+  dashHood.position.set(-0.42, 0.91, -0.68);
   root.add(dashHood);
 
   // Illuminated gauge cluster screen
@@ -955,62 +1258,134 @@ export function createStreetCarEnvironment(anisotropy: number): StreetCarRig {
       roughness: 0.2,
     }),
   );
-  gaugeScreen.position.set(-0.42, 0.9, -0.455);
+  gaugeScreen.position.set(-0.42, 0.9, -0.435);
+  gaugeScreen.layers.enable(1);
+  gaugeScreen.userData.decorId = 'car_dashboard';
   root.add(gaugeScreen);
 
-  // Center console infotainment glow
+  const wheelMat = new THREE.MeshStandardMaterial({ color: 0x1c2028, roughness: 0.42, metalness: 0.35 });
+
+  // Center console infotainment bezel + muted night-mode navigation display
+  const centerScreenBezel = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.17, 0.024), wheelMat);
+  centerScreenBezel.position.set(0.06, 0.89, -0.44);
+  centerScreenBezel.rotation.x = -0.15;
+  root.add(centerScreenBezel);
+
   const centerScreen = new THREE.Mesh(
-    new THREE.PlaneGeometry(0.24, 0.14),
+    new THREE.PlaneGeometry(0.25, 0.14),
     new THREE.MeshStandardMaterial({
-      color: 0x0f172a,
-      emissive: 0x38bdf8,
-      emissiveIntensity: 0.45,
+      color: 0x0b1220,
+      emissive: 0x1e3a5f,
+      emissiveIntensity: 0.24,
       roughness: 0.18,
     }),
   );
-  centerScreen.position.set(0.06, 0.89, -0.42);
+  centerScreen.position.set(0.06, 0.892, -0.427);
   centerScreen.rotation.x = -0.15;
   root.add(centerScreen);
 
-  // Steering wheel group
+  // Steering column & steering wheel group
+  const steeringColumn = new THREE.Mesh(new THREE.CylinderGeometry(0.038, 0.046, 0.26, 12), wheelMat);
+  steeringColumn.rotation.x = Math.PI / 2 - 0.35;
+  steeringColumn.position.set(-0.42, 0.85, -0.43);
+  root.add(steeringColumn);
+
   const wheelGroup = new THREE.Group();
-  wheelGroup.position.set(-0.42, 0.92, -0.25);
+  wheelGroup.position.set(-0.42, 0.88, -0.31);
   wheelGroup.rotation.x = 0.35;
-  const wheelMat = new THREE.MeshStandardMaterial({ color: 0x1c2028, roughness: 0.42, metalness: 0.35 });
-  const wheel = new THREE.Mesh(new THREE.TorusGeometry(0.19, 0.022, 12, 28), wheelMat);
+  const wheel = new THREE.Mesh(new THREE.TorusGeometry(0.18, 0.02, 12, 28), wheelMat);
   wheelGroup.add(wheel);
-  const wheelHub = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.055, 0.03, 16), wheelMat);
+  const wheelHub = new THREE.Mesh(new THREE.CylinderGeometry(0.052, 0.052, 0.03, 16), wheelMat);
   wheelHub.rotation.x = Math.PI / 2;
   wheelGroup.add(wheelHub);
-  const spoke = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.032, 0.02), wheelMat);
+  const spoke = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.03, 0.02), wheelMat);
   wheelGroup.add(spoke);
   root.add(wheelGroup);
 
-  // Windshield A-pillars + roof header + rearview mirror
-  const pillarGeo = new THREE.CylinderGeometry(0.036, 0.042, 1.08, 10);
+  // Sculpted bucket driver car seat with side bolsters facing steering wheel
+  const seatMat = new THREE.MeshStandardMaterial({ color: 0x181b22, roughness: 0.72, metalness: 0.08 });
+  const bolsterMat = new THREE.MeshStandardMaterial({ color: 0x222733, roughness: 0.65, metalness: 0.1 });
+  const carSeat = new THREE.Group();
+  carSeat.position.set(-0.42, 0, 0.08);
+  carSeat.rotation.y = 0.14;
+  const seatBase = new THREE.Mesh(new THREE.BoxGeometry(0.44, 0.28, 0.44), cabinCarpetMat);
+  seatBase.position.set(0, 0.28, 0.04);
+  carSeat.add(seatBase);
+  const seatCushion = new THREE.Mesh(new THREE.BoxGeometry(0.48, 0.12, 0.48), seatMat);
+  seatCushion.position.set(0, 0.44, 0.06);
+  carSeat.add(seatCushion);
+  const seatBackrest = new THREE.Mesh(new THREE.CapsuleGeometry(0.19, 0.34, 8, 16), seatMat);
+  seatBackrest.scale.set(1.24, 1.0, 0.36);
+  seatBackrest.position.set(0, 0.78, -0.18);
+  seatBackrest.rotation.x = -0.14;
+  carSeat.add(seatBackrest);
+  for (const bx of [-0.21, 0.21]) {
+    const bolster = new THREE.Mesh(new THREE.CapsuleGeometry(0.052, 0.34, 6, 10), bolsterMat);
+    bolster.position.set(bx, 0.78, -0.14);
+    bolster.rotation.x = -0.14;
+    carSeat.add(bolster);
+  }
+  const headrest = new THREE.Mesh(new THREE.CapsuleGeometry(0.085, 0.08, 6, 12), seatMat);
+  headrest.scale.set(1.25, 0.85, 0.56);
+  headrest.rotation.z = Math.PI / 2;
+  headrest.position.set(0, 1.13, -0.22);
+  carSeat.add(headrest);
+  root.add(carSeat);
+
+  // Grounded center console tunnel between driver & passenger seats (clear of Julien at x=-0.42)
+  const consoleBase = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.52, 0.92), cabinCarpetMat);
+  consoleBase.position.set(0.24, 0.42, -0.02);
+  root.add(consoleBase);
+
+  const consoleTop = new THREE.Mesh(
+    new THREE.BoxGeometry(0.42, 0.04, 0.88),
+    new THREE.MeshStandardMaterial({ color: 0x1c212b, roughness: 0.55, metalness: 0.2 }),
+  );
+  consoleTop.position.set(0.24, 0.68, -0.02);
+  root.add(consoleTop);
+
+  const shifter = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.022, 0.1, 10), wheelMat);
+  shifter.position.set(0.12, 0.74, -0.32);
+  shifter.rotation.x = -0.12;
+  root.add(shifter);
+
+  // Windshield A-pillars + tilted windshield glass + roof header + anchored rearview mirror
+  const pillarGeo = new THREE.CylinderGeometry(0.036, 0.044, 1.04, 12);
   const leftPillar = new THREE.Mesh(pillarGeo, dashMat);
-  leftPillar.position.set(-0.96, 1.32, -0.48);
-  leftPillar.rotation.set(-0.48, 0, -0.12);
+  leftPillar.position.set(-0.96, 1.33, -0.63);
+  leftPillar.rotation.set(WINDSHIELD_SLOPE, 0, 0);
   const rightPillar = new THREE.Mesh(pillarGeo, dashMat);
-  rightPillar.position.set(0.96, 1.32, -0.48);
-  rightPillar.rotation.set(-0.48, 0, 0.12);
+  rightPillar.position.set(0.96, 1.33, -0.63);
+  rightPillar.rotation.set(WINDSHIELD_SLOPE, 0, 0);
   root.add(leftPillar, rightPillar);
 
-  const roofHeader = new THREE.Mesh(new THREE.BoxGeometry(2.05, 0.08, 0.25), dashMat);
-  roofHeader.position.set(0, 1.72, -0.18);
+  const windshieldGlass = new THREE.Mesh(
+    new THREE.PlaneGeometry(1.88, 1.02),
+    new THREE.MeshPhysicalMaterial({
+      color: 0x93c5fd,
+      transparent: true,
+      opacity: 0.08,
+      roughness: 0.06,
+      clearcoat: 1.0,
+      side: THREE.DoubleSide,
+    }),
+  );
+  windshieldGlass.position.set(0, 1.33, -0.63);
+  windshieldGlass.rotation.x = WINDSHIELD_SLOPE;
+  root.add(windshieldGlass);
+
+  const roofHeader = new THREE.Mesh(new THREE.BoxGeometry(2.08, 0.1, 0.22), dashMat);
+  roofHeader.position.set(0, 1.8, -0.38);
   root.add(roofHeader);
 
-  const rearview = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.06, 0.03), dashMat);
-  rearview.position.set(0, 1.56, -0.28);
-  root.add(rearview);
+  const mirrorStalk = new THREE.Mesh(new THREE.CylinderGeometry(0.01, 0.01, 0.15, 8), dashMat);
+  mirrorStalk.position.set(0, 1.7, -0.4);
+  mirrorStalk.rotation.x = 0.24;
+  root.add(mirrorStalk);
 
-  // Passenger-seat leather tray / surface so smartphone & evidence sit grounded in car
-  const tray = new THREE.Mesh(
-    new THREE.BoxGeometry(0.95, 0.04, 0.54),
-    new THREE.MeshStandardMaterial({ color: 0x1a1e26, roughness: 0.72 }),
-  );
-  tray.position.set(0.16, TABLE_TOP_Y - 0.02, 0.12);
-  root.add(tray);
+  const rearview = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.06, 0.03), dashMat);
+  rearview.position.set(0, 1.62, -0.42);
+  root.add(rearview);
 
   // Sodium streetlamp outside casting warm amber glow
   const pole = new THREE.Mesh(
@@ -1033,13 +1408,13 @@ export function createStreetCarEnvironment(anisotropy: number): StreetCarRig {
     new THREE.MeshStandardMaterial({
       color: 0xfef3c7,
       emissive: 0xf59e0b,
-      emissiveIntensity: 2.0,
+      emissiveIntensity: 2.2,
     }),
   );
   lampHead.position.set(0.9, 3.41, -3.2);
   root.add(lampHead);
 
-  const passingLight = new THREE.PointLight(0xf59e0b, 1.6, 7.5, 1.5);
+  const passingLight = new THREE.PointLight(0xf59e0b, 1.8, 8.5, 1.4);
   passingLight.position.set(-2.0, 2.2, -2.5);
   root.add(passingLight);
 
@@ -1153,19 +1528,19 @@ export function createVasseurApartmentEnvironment(anisotropy: number): THREE.Gro
   buildGlass(-0.24, 0.18);
   buildGlass(-0.11, 0.24);
 
-  // Wall safe ajar behind with indicator LED
+  // Wall safe ajar behind with indicator LED (framed cleanly within desk camera)
   const safeBody = new THREE.Mesh(
     new THREE.BoxGeometry(0.58, 0.5, 0.16),
     new THREE.MeshStandardMaterial({ color: 0x1e242d, roughness: 0.42, metalness: 0.78 }),
   );
-  safeBody.position.set(-1.12, 1.68, -2.35);
+  safeBody.position.set(-1.12, 1.46, -2.35);
   group.add(safeBody);
 
   const safeDoor = new THREE.Mesh(
     new THREE.BoxGeometry(0.48, 0.42, 0.04),
     new THREE.MeshStandardMaterial({ color: 0x333c48, roughness: 0.3, metalness: 0.88 }),
   );
-  safeDoor.position.set(-0.85, 1.68, -2.18);
+  safeDoor.position.set(-0.85, 1.46, -2.18);
   safeDoor.rotation.y = -0.62;
   group.add(safeDoor);
 
@@ -1174,9 +1549,26 @@ export function createVasseurApartmentEnvironment(anisotropy: number): THREE.Gro
     new THREE.MeshStandardMaterial({ color: 0xd1d5db, roughness: 0.22, metalness: 0.92 }),
   );
   safeDial.rotation.x = Math.PI / 2;
-  safeDial.position.set(-0.79, 1.68, -2.12);
-  safeDial.rotation.z = 0.62;
-  group.add(safeDial);
+  safeDial.position.set(0.11, 0, 0.03);
+  safeDoor.add(safeDial);
+
+  // Executive walnut library bookcase on right-back wall balancing the ajar wall safe
+  const woodShelfMat = new THREE.MeshStandardMaterial({ color: 0x261a14, roughness: 0.62, metalness: 0.08 });
+  const bookcase = new THREE.Mesh(new THREE.BoxGeometry(1.15, 2.05, 0.28), woodShelfMat);
+  bookcase.position.set(1.48, 1.04, -2.28);
+  group.add(bookcase);
+  const spineColors = [0x475569, 0x7c2d12, 0x1e3a5f, 0x3f2e26, 0x334155];
+  for (let row = 0; row < 3; row++) {
+    const sy = 0.68 + row * 0.44;
+    for (let b = 0; b < 6; b++) {
+      const book = new THREE.Mesh(
+        new THREE.BoxGeometry(0.09, 0.26 + ((b + row) % 3) * 0.03, 0.2),
+        new THREE.MeshStandardMaterial({ color: spineColors[(b + row) % spineColors.length], roughness: 0.78 }),
+      );
+      book.position.set(1.08 + b * 0.14, sy, -2.2);
+      group.add(book);
+    }
+  }
 
   return group;
 }
@@ -1242,12 +1634,14 @@ export function createArtGalleryEnvironment(
   doorMullion.position.set(1.55, 1.25, -2.53);
   root.add(doorMullion);
 
-  // Exterior police cruiser strobes flashing through gallery door glass
+  // Exterior police cruiser strobes + forensic camera flash behind gallery glass
   const policeBlueLight = new THREE.PointLight(0x3b82f6, 2.4, 7.5, 1.4);
   policeBlueLight.position.set(1.2, 1.65, -2.1);
   const policeRedLight = new THREE.PointLight(0xef4444, 1.8, 7.5, 1.4);
   policeRedLight.position.set(1.9, 1.55, -2.1);
-  root.add(policeBlueLight, policeRedLight);
+  const forensicFlashLight = new THREE.PointLight(0xf8fafc, 0, 8.0, 1.3);
+  forensicFlashLight.position.set(-0.8, 1.7, -1.6);
+  root.add(policeBlueLight, policeRedLight, forensicFlashLight);
 
   // Framed oil paintings along the back wall (center one slightly askew!)
   const buildPainting = (
@@ -1258,6 +1652,7 @@ export function createArtGalleryEnvironment(
     h: number,
     rotZ: number,
     variant: 'atelier_octobre' | 'nocturne_seine' | 'portrait_rouge',
+    decorId?: string,
   ) => {
     const pGroup = new THREE.Group();
     pGroup.position.set(x, y, z);
@@ -1283,11 +1678,20 @@ export function createArtGalleryEnvironment(
     plaque.position.set(0, -h / 2 - 0.16, 0.01);
     pGroup.add(plaque);
 
+    if (decorId) {
+      pGroup.traverse((child) => {
+        if ((child as THREE.Mesh).isMesh) {
+          child.layers.enable(1);
+          child.userData.decorId = decorId;
+        }
+      });
+    }
+
     root.add(pGroup);
   };
 
   buildPainting(-1.85, 1.72, -2.6, 1.05, 0.78, 0, 'nocturne_seine');
-  buildPainting(-0.18, 1.78, -2.6, 1.24, 0.92, -0.055, 'atelier_octobre'); // noticeably askew
+  buildPainting(-0.18, 1.78, -2.6, 1.24, 0.92, -0.055, 'atelier_octobre', 'gallery_painting'); // noticeably askew & clickable
 
   // Track lighting rail + warm spotlight onto the askew masterpiece
   const trackBar = new THREE.Mesh(
@@ -1384,7 +1788,7 @@ export function createArtGalleryEnvironment(
     roughness: 0.06,
     clearcoat: 1.0,
   });
-  for (const [fx, fz] of [[0.78, 0.06], [0.89, 0.14]]) {
+  for (const [fx, fz] of [[0.9, 0.04], [0.97, 0.14]]) {
     const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.005, 0.022, 0.11, 12), fluteMat);
     stem.position.set(fx, TABLE_TOP_Y + 0.055, fz);
     const bowl = new THREE.Mesh(new THREE.CylinderGeometry(0.026, 0.012, 0.11, 14), fluteMat);
@@ -1392,7 +1796,7 @@ export function createArtGalleryEnvironment(
     root.add(stem, bowl);
   }
 
-  return { root, policeBlueLight, policeRedLight, cordonTape, spotlightCenter };
+  return { root, policeBlueLight, policeRedLight, forensicFlashLight, cordonTape, spotlightCenter };
 }
 
 export function createGalleryReserveEnvironment(
@@ -1438,6 +1842,8 @@ export function createGalleryReserveEnvironment(
 
   const keypadBox = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.24, 0.05), steelMat);
   keypadBox.position.set(0.8, 1.38, -2.51);
+  keypadBox.layers.enable(1);
+  keypadBox.userData.decorId = 'vault_keypad';
   root.add(keypadBox);
 
   const keypadLedMat = new THREE.MeshStandardMaterial({
@@ -1448,6 +1854,8 @@ export function createGalleryReserveEnvironment(
   });
   const keypadLed = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.04, 0.02), keypadLedMat);
   keypadLed.position.set(0.8, 1.44, -2.478);
+  keypadLed.layers.enable(1);
+  keypadLed.userData.decorId = 'vault_keypad';
   root.add(keypadLed);
 
   // Metal art-storage racks on left with stacked canvases
@@ -1485,11 +1893,22 @@ export function createGalleryReserveEnvironment(
     root.add(leg);
   }
 
-  // Tilted easel/painting under UV inspection lamp on left-rear of table
-  const easelStand = new THREE.Mesh(new THREE.BoxGeometry(0.54, 0.04, 0.36), crateMat);
-  easelStand.position.set(-0.34, TABLE_TOP_Y + 0.14, -0.18);
-  easelStand.rotation.x = -0.58;
-  root.add(easelStand);
+  // Tilted tabletop easel & forged canvas under UV inspection lamp on left-rear of table
+  const easelGroup = new THREE.Group();
+  easelGroup.position.set(-0.34, TABLE_TOP_Y + 0.175, -0.18);
+  easelGroup.rotation.x = -0.36;
+
+  const easelBack = new THREE.Mesh(new THREE.BoxGeometry(0.54, 0.39, 0.024), crateMat);
+  easelGroup.add(easelBack);
+
+  const easelLedge = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.024, 0.055), crateMat);
+  easelLedge.position.set(0, -0.19, 0.022);
+  easelGroup.add(easelLedge);
+
+  const easelKickstand = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.34, 0.024), crateMat);
+  easelKickstand.position.set(0, -0.02, -0.09);
+  easelKickstand.rotation.x = 0.52;
+  easelGroup.add(easelKickstand);
 
   const uvPaintingMat = new THREE.MeshStandardMaterial({
     map: createPaintingTexture('uv_forged', anisotropy),
@@ -1499,9 +1918,16 @@ export function createGalleryReserveEnvironment(
     roughness: 0.38,
   });
   const forgedCanvas = new THREE.Mesh(new THREE.PlaneGeometry(0.5, 0.36), uvPaintingMat);
-  forgedCanvas.position.set(-0.34, TABLE_TOP_Y + 0.16, -0.155);
-  forgedCanvas.rotation.x = -0.58;
-  root.add(forgedCanvas);
+  forgedCanvas.position.set(0, 0.005, 0.015);
+  easelGroup.add(forgedCanvas);
+
+  easelGroup.traverse((child) => {
+    if ((child as THREE.Mesh).isMesh) {
+      child.layers.enable(1);
+      child.userData.decorId = 'uv_easel';
+    }
+  });
+  root.add(easelGroup);
 
   // Suspended UV blacklight tube & violet spotlight over the table
   const uvBarHousing = new THREE.Mesh(new THREE.BoxGeometry(0.82, 0.05, 0.12), steelMat);
@@ -1609,6 +2035,13 @@ export function createTapeRecorder(): TapeRecorderRig {
   playBtn.position.set(-0.035, 0.055, 0.058);
   root.add(playBtn);
 
+  root.traverse((child) => {
+    if ((child as THREE.Mesh).isMesh) {
+      child.layers.enable(1);
+      child.userData.decorId = 'tape_recorder';
+    }
+  });
+
   return { root, leftReel, rightReel, recLedMaterial };
 }
 
@@ -1669,6 +2102,14 @@ export function createCoffeeMugAndFolder(anisotropy: number): THREE.Group {
   mugGroup.add(liquid);
 
   group.add(mugGroup);
+
+  group.traverse((child) => {
+    if ((child as THREE.Mesh).isMesh) {
+      child.layers.enable(1);
+      child.userData.decorId = 'dossier_mug';
+    }
+  });
+
   return group;
 }
 

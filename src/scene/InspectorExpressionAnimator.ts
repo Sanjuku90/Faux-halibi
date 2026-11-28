@@ -105,9 +105,15 @@ export class InspectorExpressionAnimator {
   private wAccusatory = 0;
 
   private reactionPulse = 0;
-  private reactionKind: 'skeptical_snap' | 'accusatory_jab' | 'contradiction_shock' | 'gesture_emphasize' =
-    'skeptical_snap';
+  private reactionKind:
+    | 'skeptical_snap'
+    | 'accusatory_jab'
+    | 'contradiction_shock'
+    | 'gesture_emphasize'
+    | 'note_taking'
+    | 'adjust_glasses' = 'skeptical_snap';
   private nextBlinkAt = 2.8;
+  private nextGlassesAdjustAt = 7.5;
 
   private mixer: THREE.AnimationMixer;
   private pulseAction: THREE.AnimationAction;
@@ -131,16 +137,27 @@ export class InspectorExpressionAnimator {
   public setPoseMode(mode: CharacterPoseMode) {
     this.poseMode = mode;
     const isStanding = mode === 'standing_gallery' || mode === 'standing_reserve';
-    this.rig.chairGroup.visible = !isStanding;
+    const isCarDriver = mode === 'car_driver';
+    this.rig.chairGroup.visible = !isStanding && !isCarDriver;
     this.rig.legsGroup.visible = isStanding;
+    this.rig.seatedLegsGroup.visible = !isStanding;
     if (this.rig.penMesh) {
       this.rig.penMesh.visible = mode === 'seated_interrogation' || mode === 'confrontation_tense';
     }
   }
 
-  public triggerReaction(kind: 'contradiction_shock' | 'gesture_emphasize') {
+  public triggerReaction(
+    kind: 'contradiction_shock' | 'gesture_emphasize' | 'note_taking' | 'adjust_glasses',
+  ) {
     this.reactionKind = kind;
-    this.reactionPulse = kind === 'contradiction_shock' ? 1.15 : 0.78;
+    this.reactionPulse =
+      kind === 'contradiction_shock'
+        ? 1.15
+        : kind === 'note_taking'
+        ? 1.1
+        : kind === 'adjust_glasses'
+        ? 1.0
+        : 0.78;
     this.pulseAction.reset().fadeIn(0.06).play();
   }
 
@@ -191,7 +208,21 @@ export class InspectorExpressionAnimator {
     const ws = this.wSkeptical / wSum;
     const wa = this.wAccusatory / wSum;
 
-    this.reactionPulse = THREE.MathUtils.damp(this.reactionPulse, 0, 3.0, delta);
+    // Periodic subtle glasses adjustment when skeptical / thoughtful & not mid-shock
+    if (
+      this.rig.glassesGroup.visible &&
+      !isTalking &&
+      elapsed >= this.nextGlassesAdjustAt &&
+      this.reactionPulse < 0.08
+    ) {
+      this.nextGlassesAdjustAt = elapsed + 9.5 + (suspicion > 50 ? 2.5 : 4.5);
+      if (targetState !== 'accusatory') {
+        this.triggerReaction('adjust_glasses');
+      }
+    }
+
+    const pulseDecay = this.reactionKind === 'note_taking' ? 1.45 : 2.6;
+    this.reactionPulse = THREE.MathUtils.damp(this.reactionPulse, 0, pulseDecay, delta);
     this.mixer.update(delta);
 
     const blend = (key: keyof PoseChannels) =>
@@ -204,7 +235,7 @@ export class InspectorExpressionAnimator {
     const isCarDriver = this.poseMode === 'car_driver';
     const isConfrontation = this.poseMode === 'confrontation_tense';
 
-    const targetUpperY = isStanding ? 0.88 : 0.51;
+    const targetUpperY = isStanding ? 0.86 : 0.51;
     this.rig.upperBody.position.y = THREE.MathUtils.damp(
       this.rig.upperBody.position.y,
       targetUpperY,
@@ -217,16 +248,33 @@ export class InspectorExpressionAnimator {
       ws * Math.sin(elapsed * 2.1) * 0.04 +
       (this.reactionKind === 'skeptical_snap' ? this.reactionPulse * 0.08 * Math.sin(elapsed * 12) : 0);
     const accusatoryJab =
-      this.reactionKind === 'accusatory_jab' ? this.reactionPulse * 0.2 : 0;
+      this.reactionKind === 'accusatory_jab' ? this.reactionPulse * 0.24 : 0;
     const shockRecoil =
-      this.reactionKind === 'contradiction_shock' ? this.reactionPulse * 0.22 : 0;
+      this.reactionKind === 'contradiction_shock' ? this.reactionPulse * 0.24 : 0;
     const emphasisGesture =
       this.reactionKind === 'gesture_emphasize' ? this.reactionPulse : 0;
+    const noteTakingAmount =
+      this.reactionKind === 'note_taking' ? Math.min(1, this.reactionPulse) : 0;
+    const glassesAdjustAmount =
+      this.reactionKind === 'adjust_glasses' ? Math.min(1, this.reactionPulse) : 0;
+
+    this.rig.notepadGroup.visible =
+      !isCarDriver && (noteTakingAmount > 0.08 || (isStanding && this.poseMode === 'standing_reserve'));
 
     const talkNod = isTalking ? Math.sin(elapsed * 7.5) * 0.028 : 0;
     const talkMouthScaleY = isTalking
       ? 1 + Math.abs(Math.sin(elapsed * 13.5)) * 1.18
       : 1;
+
+    // Guarded crossed-arms stance when guarded or skeptical in confrontation / standing
+    const guardedFold =
+      !isCarDriver &&
+      !isTalking &&
+      noteTakingAmount < 0.15 &&
+      glassesAdjustAmount < 0.15 &&
+      (mood === 'guarded' || (isConfrontation && suspicion >= 45))
+        ? 1
+        : 0;
 
     // Pose-specific body sway, shoulder yaw & arm choreography
     let modeTorsoX = 0;
@@ -236,8 +284,10 @@ export class InspectorExpressionAnimator {
     let modeHeadPitch = 0;
     let modeHeadYaw = 0;
     let modeLeftArmX = 0;
+    let modeLeftArmY = 0;
     let modeLeftArmZ = 0;
     let modeRightArmX = 0;
+    let modeRightArmY = 0;
     let modeRightArmZ = 0;
 
     if (this.poseMode === 'standing_gallery') {
@@ -252,32 +302,46 @@ export class InspectorExpressionAnimator {
         : 0.12 + Math.sin(elapsed * 0.8) * 0.04;
       modeRightArmZ = isTalking ? 0.16 : 0.06;
     } else if (this.poseMode === 'standing_reserve') {
-      // Periodically glances down toward UV easel & evidence table
+      // Periodically glances down toward UV easel & evidence table while holding notepad
       const inspectCycle = Math.max(0, Math.sin(elapsed * 0.52));
       modeTorsoY = -0.12 + inspectCycle * 0.18;
       modeTorsoX = 0.06 + inspectCycle * 0.08;
       modeHeadPitch = inspectCycle * 0.16;
       modeHeadYaw = -0.15 * inspectCycle;
-      modeLeftArmX = 0.22;
-      modeLeftArmZ = -0.1;
+      modeLeftArmX = -0.08;
+      modeLeftArmY = 0.16;
+      modeLeftArmZ = -0.06;
       modeRightArmX = -0.34 - inspectCycle * 0.18 - (isTalking ? Math.sin(elapsed * 4.1) * 0.1 : 0);
       modeRightArmZ = -0.12;
     } else if (isCarDriver) {
-      // Gripping steering wheel & checking side mirrors nervously
-      modeTorsoY = 0.12 + Math.sin(elapsed * 0.7) * 0.03;
-      modeTorsoZ = Math.sin(elapsed * 1.9) * 0.012; // subtle cabin idle vibration
-      modeHeadYaw = Math.sin(elapsed * 0.85) * 0.16;
-      modeLeftArmX = -0.42;
-      modeLeftArmZ = 0.08;
-      modeRightArmX = -0.24 + (isTalking ? Math.sin(elapsed * 3.6) * 0.09 : 0);
-      modeRightArmZ = -0.06;
+      // Seated facing steering wheel, turning head toward passenger camera when engaging
+      modeTorsoY = 0.06 + Math.sin(elapsed * 0.7) * 0.025;
+      modeTorsoZ = Math.sin(elapsed * 1.9) * 0.008;
+      modeHeadYaw = 0.28 + Math.sin(elapsed * 0.85) * 0.1;
+      modeLeftArmX = -0.26;
+      modeLeftArmY = -0.02;
+      modeLeftArmZ = -0.05;
+      modeRightArmX = -0.18 + (isTalking ? Math.sin(elapsed * 3.2) * 0.07 : 0);
+      modeRightArmY = 0.04;
+      modeRightArmZ = 0.04;
     } else if (isConfrontation) {
       // Sharp defensive / assertive posture
       modeTorsoY = Math.sin(elapsed * 0.5) * 0.06;
-      modeLeftArmX = -0.22 + (isTalking ? Math.sin(elapsed * 3.2) * 0.07 : 0);
-      modeLeftArmZ = -0.24;
-      modeRightArmX = -0.28 - (isTalking ? Math.cos(elapsed * 4.0) * 0.11 : 0);
-      modeRightArmZ = 0.18;
+      modeLeftArmX = -0.18 + (isTalking ? Math.sin(elapsed * 3.2) * 0.07 : 0);
+      modeLeftArmZ = -0.18;
+      modeRightArmX = -0.22 - (isTalking ? Math.cos(elapsed * 4.0) * 0.11 : 0);
+      modeRightArmZ = 0.16;
+    }
+
+    if (guardedFold > 0) {
+      modeTorsoX -= 0.04;
+      modeTorsoY += 0.08;
+      modeLeftArmX = -0.18;
+      modeLeftArmY = 0.56;
+      modeLeftArmZ = -0.16;
+      modeRightArmX = -0.24;
+      modeRightArmY = -0.56;
+      modeRightArmZ = 0.16;
     }
 
     this.rig.upperBody.position.x = THREE.MathUtils.damp(
@@ -290,7 +354,8 @@ export class InspectorExpressionAnimator {
       blend('torsoLeanX') * (isStanding ? 0.45 : 1) +
       modeTorsoX +
       breathe +
-      accusatoryJab * 0.22 -
+      accusatoryJab * 0.24 +
+      noteTakingAmount * 0.14 -
       shockRecoil * 0.45;
     this.rig.upperBody.rotation.y = THREE.MathUtils.damp(
       this.rig.upperBody.rotation.y,
@@ -306,11 +371,14 @@ export class InspectorExpressionAnimator {
       blend('headPitchX') +
       modeHeadPitch +
       accusatoryJab * 0.12 +
+      noteTakingAmount * 0.24 +
       talkNod -
       shockRecoil * 0.28 +
       emphasisGesture * 0.08 * Math.sin(elapsed * 8.0);
     this.rig.headGroup.rotation.z =
-      blend('headTiltZ') + (this.reactionKind === 'contradiction_shock' ? this.reactionPulse * 0.12 : 0);
+      blend('headTiltZ') +
+      glassesAdjustAmount * 0.09 +
+      (this.reactionKind === 'contradiction_shock' ? this.reactionPulse * 0.12 : 0);
 
     const idleYaw =
       lookSideOverride !== null
@@ -325,9 +393,9 @@ export class InspectorExpressionAnimator {
 
     const browShockLift = shockRecoil * 0.035;
     this.rig.leftBrow.position.y = blend('leftBrowY') + browShockLift;
-    this.rig.leftBrow.rotation.z = blend('leftBrowRotZ');
+    this.rig.leftBrow.rotation.z = Math.PI / 2 + blend('leftBrowRotZ');
     this.rig.rightBrow.position.y = blend('rightBrowY') + browShockLift;
-    this.rig.rightBrow.rotation.z = blend('rightBrowRotZ');
+    this.rig.rightBrow.rotation.z = Math.PI / 2 + blend('rightBrowRotZ');
 
     let blinkAmount = 0;
     if (elapsed >= this.nextBlinkAt) {
@@ -359,9 +427,24 @@ export class InspectorExpressionAnimator {
     const penTap =
       !isStanding && !isCarDriver ? ws * Math.abs(Math.sin(elapsed * 4.2)) * 0.045 : 0;
     const talkHand = isTalking ? Math.sin(elapsed * 3.8) * 0.055 : 0;
+    const noteScribble =
+      noteTakingAmount > 0.08 ? Math.sin(elapsed * 16.0) * 0.08 * noteTakingAmount : 0;
+    const glassesHandLift = glassesAdjustAmount * 0.86;
+
+    const armBlendScale = isStanding ? 0.3 : isCarDriver ? 0.25 : 1;
+
     this.rig.leftArm.rotation.x = THREE.MathUtils.damp(
       this.rig.leftArm.rotation.x,
-      blend('leftArmX') * (isStanding ? 0.3 : 1) + modeLeftArmX + talkHand * 0.45,
+      blend('leftArmX') * armBlendScale +
+        modeLeftArmX +
+        talkHand * 0.45 -
+        noteTakingAmount * 0.14,
+      6.5,
+      delta,
+    );
+    this.rig.leftArm.rotation.y = THREE.MathUtils.damp(
+      this.rig.leftArm.rotation.y,
+      modeLeftArmY + noteTakingAmount * 0.18,
       6.5,
       delta,
     );
@@ -373,18 +456,29 @@ export class InspectorExpressionAnimator {
     );
     this.rig.rightArm.rotation.x = THREE.MathUtils.damp(
       this.rig.rightArm.rotation.x,
-      blend('rightArmX') * (isStanding ? 0.3 : 1) +
+      blend('rightArmX') * armBlendScale +
         modeRightArmX -
         penTap -
-        accusatoryJab * 0.32 -
-        emphasisGesture * 0.24 -
+        accusatoryJab * (isCarDriver ? 0.1 : 0.32) -
+        emphasisGesture * (isCarDriver ? 0.12 : 0.24) -
+        glassesHandLift -
+        noteScribble -
         talkHand,
+      6.5,
+      delta,
+    );
+    this.rig.rightArm.rotation.y = THREE.MathUtils.damp(
+      this.rig.rightArm.rotation.y,
+      modeRightArmY - glassesAdjustAmount * 0.24 - noteTakingAmount * 0.12,
       6.5,
       delta,
     );
     this.rig.rightArm.rotation.z = THREE.MathUtils.damp(
       this.rig.rightArm.rotation.z,
-      blend('rightArmZ') + modeRightArmZ,
+      blend('rightArmZ') * (isCarDriver ? 0.25 : 1) +
+        modeRightArmZ +
+        glassesAdjustAmount * 0.16 +
+        noteTakingAmount * 0.2,
       6.5,
       delta,
     );

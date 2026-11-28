@@ -8,6 +8,7 @@ class ProceduralAudio {
   private masterGain: GainNode | null = null;
   private enabled = true;
   private userMuted = false;
+  private hasUserGesture = false;
   private currentLocation: SceneLocation = 'apartment';
 
   private humOsc: OscillatorNode | null = null;
@@ -20,6 +21,7 @@ class ProceduralAudio {
   }
 
   public unlockIfEnabled() {
+    this.hasUserGesture = true;
     if (this.userMuted) return;
     this.enabled = true;
     this.ensureContext();
@@ -34,6 +36,7 @@ class ProceduralAudio {
       this.enabled = false;
       this.stopAmbience();
     } else {
+      this.hasUserGesture = true;
       this.userMuted = false;
       this.enabled = true;
       this.ensureContext();
@@ -43,8 +46,10 @@ class ProceduralAudio {
   }
 
   public setLocationAmbience(location: SceneLocation) {
+    const sameLocation = this.currentLocation === location;
     this.currentLocation = location;
-    if (!this.isEnabled()) return;
+    if (!this.isEnabled() || !this.hasUserGesture) return;
+    if (sameLocation && (this.humOsc || this.rainNode)) return;
     this.ensureContext();
     if (!this.ctx) return;
     this.startAmbienceForLocation(location);
@@ -57,6 +62,7 @@ class ProceduralAudio {
   private unlockedBufferPlayed = false;
 
   private ensureContext() {
+    if (!this.hasUserGesture) return;
     if (!this.ctx && typeof window !== 'undefined') {
       const AudioCtx =
         window.AudioContext ||
@@ -122,6 +128,8 @@ class ProceduralAudio {
     const out = this.getOutputNode();
     if (!out) return;
 
+    const now = this.ctx.currentTime;
+
     if (isPolice || isReserveHum) {
       const osc = this.ctx.createOscillator();
       const filter = this.ctx.createBiquadFilter();
@@ -130,15 +138,17 @@ class ProceduralAudio {
       osc.frequency.value = isReserveHum ? 96 : location === 'police_lobby' ? 62 : 58;
       filter.type = 'lowpass';
       filter.frequency.value = 260;
-      gain.gain.value = isReserveHum
+      const targetHumGain = isReserveHum
         ? 0.028
         : location === 'confrontation_room'
         ? 0.036
         : 0.028;
+      gain.gain.setValueAtTime(0.0001, now);
+      gain.gain.linearRampToValueAtTime(targetHumGain, now + 0.45);
       osc.connect(filter);
       filter.connect(gain);
       gain.connect(out);
-      osc.start();
+      osc.start(now);
       this.humOsc = osc;
       this.humGain = gain;
     }
@@ -156,14 +166,16 @@ class ProceduralAudio {
         location === 'street_car' ? 920 : location === 'art_gallery' ? 520 : 640;
       filter.Q.value = 0.65;
 
-      const gain = this.ctx.createGain();
-      gain.gain.value =
+      const targetRainGain =
         location === 'street_car' ? 0.065 : location === 'art_gallery' ? 0.032 : 0.04;
+      const gain = this.ctx.createGain();
+      gain.gain.setValueAtTime(0.0001, now);
+      gain.gain.linearRampToValueAtTime(targetRainGain, now + 0.5);
 
       src.connect(filter);
       filter.connect(gain);
       gain.connect(out);
-      src.start();
+      src.start(now);
       this.rainNode = src;
       this.rainGain = gain;
     }
@@ -385,7 +397,7 @@ class ProceduralAudio {
   }
 
   public playTransitionSfx(location: SceneLocation) {
-    if (!this.isEnabled()) return;
+    if (!this.isEnabled() || !this.hasUserGesture) return;
     this.ensureContext();
     if (!this.ctx) return;
 
