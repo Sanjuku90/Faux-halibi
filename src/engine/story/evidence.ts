@@ -1,4 +1,5 @@
-import { EvidencePiece } from '../types';
+import { EvidencePiece, StoryId } from '../types';
+import { STORY_2_EVIDENCE } from './story2';
 
 export const STORY_EVIDENCE: EvidencePiece[] = [
   {
@@ -115,6 +116,21 @@ export const STORY_EVIDENCE: EvidencePiece[] = [
   },
 ];
 
-export function getEvidenceById(id: string): EvidencePiece | undefined {
-  return STORY_EVIDENCE.find((e) => e.id === id);
+export function getStoryEvidenceList(
+  storyId: StoryId = 'heures_silencieuses',
+): EvidencePiece[] {
+  return storyId === 'dernier_vernissage' ? STORY_2_EVIDENCE : STORY_EVIDENCE;
+}
+
+export function getEvidenceById(
+  id: string,
+  storyId?: StoryId,
+): EvidencePiece | undefined {
+  if (storyId) {
+    return getStoryEvidenceList(storyId).find((e) => e.id === id);
+  }
+  return (
+    STORY_EVIDENCE.find((e) => e.id === id) ??
+    STORY_2_EVIDENCE.find((e) => e.id === id)
+  );
 }

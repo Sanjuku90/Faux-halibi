@@ -1,14 +1,19 @@
 import React, { useState } from 'react';
 import { Check, Lock, Play, RotateCcw, X } from 'lucide-react';
-import { STORY_CHAPTERS, STORY_LEVELS } from '../engine/story/chapters';
-import { LevelNumber } from '../engine/types';
+import {
+  getStoryMetadata,
+  STORY_LIST,
+} from '../engine/story/chapters';
+import { LevelNumber, StoryId } from '../engine/types';
 
 interface ChapterMapModalProps {
   isOpen: boolean;
   onClose: () => void;
+  storyId: StoryId;
   currentLevel: LevelNumber;
   unlockedLevel: LevelNumber;
   completedLevels: LevelNumber[];
+  onSelectStory: (storyId: StoryId) => void;
   onSelectLevel: (levelNumber: LevelNumber) => void;
   onResetCampaign: () => void;
 }
@@ -16,15 +21,20 @@ interface ChapterMapModalProps {
 export const ChapterMapModal: React.FC<ChapterMapModalProps> = ({
   isOpen,
   onClose,
+  storyId,
   currentLevel,
   unlockedLevel,
   completedLevels,
+  onSelectStory,
   onSelectLevel,
   onResetCampaign,
 }) => {
   const [confirmReset, setConfirmReset] = useState(false);
 
   if (!isOpen) return null;
+
+  const activeStory = getStoryMetadata(storyId);
+  const totalLevels = activeStory.levels.length;
 
   return (
     <div
@@ -47,10 +57,10 @@ export const ChapterMapModal: React.FC<ChapterMapModalProps> = ({
         <div className="flex items-center justify-between px-4 sm:px-5 py-3.5 sm:py-4 border-b border-white/8 shrink-0">
           <div className="min-w-0 pr-2">
             <h2 className="font-display text-base font-semibold text-slate-100 truncate">
-              Les Heures Silencieuses · Progression
+              {activeStory.title} · Progression
             </h2>
             <p className="text-xs text-slate-400">
-              Progression linéaire ({completedLevels.length}/15 terminés)
+              Progression linéaire ({completedLevels.length}/{totalLevels} terminés)
             </p>
           </div>
           <button
@@ -63,10 +73,46 @@ export const ChapterMapModal: React.FC<ChapterMapModalProps> = ({
           </button>
         </div>
 
+        {/* Story Switcher */}
+        <div className="px-4 sm:px-5 pt-3 pb-2 border-b border-white/8 bg-[#090c11] shrink-0">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+            {STORY_LIST.map((story) => {
+              const selected = story.id === storyId;
+              return (
+                <button
+                  key={story.id}
+                  type="button"
+                  onClick={() => {
+                    if (story.id !== storyId) {
+                      setConfirmReset(false);
+                      onSelectStory(story.id);
+                    }
+                  }}
+                  className={`text-left px-3 py-2 rounded-lg border transition-colors ${
+                    selected
+                      ? 'bg-amber-400/12 border-amber-400/50 text-slate-100'
+                      : 'bg-white/[0.02] border-white/8 text-slate-400 hover:text-slate-200 hover:border-white/20'
+                  }`}
+                >
+                  <div className="flex items-center justify-between gap-2 text-[11px]">
+                    <span className={selected ? 'text-amber-300 font-medium' : 'text-slate-400'}>
+                      {story.badge}
+                    </span>
+                    {selected && <span className="text-[10px] text-amber-300">Active</span>}
+                  </div>
+                  <p className="text-xs font-medium text-slate-100 mt-0.5 truncate">
+                    {story.title}
+                  </p>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
         {/* Chapters & Levels */}
         <div className="flex-1 overflow-y-auto custom-scroll p-4 sm:p-5 space-y-6">
-          {STORY_CHAPTERS.map((chapter) => {
-            const chapterLevels = STORY_LEVELS.filter((l) => l.chapter === chapter.id);
+          {activeStory.chapters.map((chapter) => {
+            const chapterLevels = activeStory.levels.filter((l) => l.chapter === chapter.id);
             const firstLvl = chapterLevels[0]?.levelNumber ?? 1;
             const chapterUnlocked = unlockedLevel >= firstLvl;
 
@@ -137,7 +183,7 @@ export const ChapterMapModal: React.FC<ChapterMapModalProps> = ({
         <div className="flex flex-wrap items-center justify-between gap-2 px-4 sm:px-5 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] border-t border-white/8 bg-[#090c11] shrink-0">
           {confirmReset ? (
             <div className="flex flex-wrap items-center gap-2 text-xs">
-              <span className="text-rose-300">Recommencer au Niveau 1 ?</span>
+              <span className="text-rose-300">Recommencer cette affaire au Niveau 1 ?</span>
               <button
                 type="button"
                 onClick={() => {
@@ -164,7 +210,7 @@ export const ChapterMapModal: React.FC<ChapterMapModalProps> = ({
               className="min-h-[40px] inline-flex items-center gap-1.5 text-xs text-slate-400 hover:text-rose-300 transition-colors"
             >
               <RotateCcw className="w-3.5 h-3.5" />
-              Recommencer l’histoire
+              Recommencer l’affaire
             </button>
           )}
           <button

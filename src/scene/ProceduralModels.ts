@@ -5,13 +5,21 @@ import {
   createDashboardTexture,
   createDossierTexture,
   createEvidenceTexture,
+  createGalleryWallTexture,
   createNightWindowTexture,
+  createPaintingTexture,
+  createParquetTexture,
+  createPoliceTapeTexture,
+  createReserveFloorTexture,
+  createReserveWallTexture,
   createTableTopTexture,
   createWoodTableTexture,
 } from './ProceduralTextures';
 
 export interface InspectorRig {
   root: THREE.Group;
+  chairGroup: THREE.Group;
+  legsGroup: THREE.Group;
   upperBody: THREE.Group;
   headGroup: THREE.Group;
   browGroup: THREE.Group;
@@ -22,10 +30,12 @@ export interface InspectorRig {
   mouthGroup: THREE.Group;
   leftArm: THREE.Group;
   rightArm: THREE.Group;
+  penMesh: THREE.Mesh | null;
   coatMat: THREE.MeshStandardMaterial;
   shirtMat: THREE.MeshStandardMaterial;
   tieMat: THREE.MeshStandardMaterial;
   hairMat: THREE.MeshStandardMaterial;
+  trouserMat: THREE.MeshStandardMaterial;
   glassesGroup: THREE.Group;
   longHairBack: THREE.Group;
 }
@@ -47,6 +57,31 @@ export interface DeskLampRig {
 export interface SmartphonePropRig {
   root: THREE.Group;
   screenMat: THREE.MeshStandardMaterial;
+}
+
+export interface StreetCarRig {
+  root: THREE.Group;
+  wiperLeft: THREE.Group;
+  wiperRight: THREE.Group;
+  wheelGroup: THREE.Group;
+  passingLight: THREE.PointLight;
+}
+
+export interface ArtGalleryRig {
+  root: THREE.Group;
+  policeBlueLight: THREE.PointLight;
+  policeRedLight: THREE.PointLight;
+  cordonTape: THREE.Mesh;
+  spotlightCenter: THREE.SpotLight;
+}
+
+export interface GalleryReserveRig {
+  root: THREE.Group;
+  uvSpotLight: THREE.SpotLight;
+  uvTubeMat: THREE.MeshStandardMaterial;
+  uvPaintingMat: THREE.MeshStandardMaterial;
+  keypadLedMat: THREE.MeshStandardMaterial;
+  ceilingFan: THREE.Group;
 }
 
 export const TABLE_TOP_Y = 0.76;
@@ -291,8 +326,19 @@ export function createInspectorMoreau(): InspectorRig {
     roughness: 0.56,
     metalness: 0.22,
   });
+  const trouserMat = new THREE.MeshStandardMaterial({
+    color: 0x1b2028,
+    roughness: 0.82,
+    metalness: 0.04,
+  });
+  const shoeMat = new THREE.MeshStandardMaterial({
+    color: 0x0d0f13,
+    roughness: 0.42,
+    metalness: 0.15,
+  });
 
-  // Ergonomic sculpted chair with lumbar cushion & 5-star base
+  // Chair group (hidden when character is standing in gallery / reserve)
+  const chairGroup = new THREE.Group();
   const chairSeat = new THREE.Mesh(
     new THREE.CapsuleGeometry(0.21, 0.14, 8, 16),
     chairMat,
@@ -300,7 +346,7 @@ export function createInspectorMoreau(): InspectorRig {
   chairSeat.rotation.z = Math.PI / 2;
   chairSeat.scale.set(0.28, 1.0, 1.08);
   chairSeat.position.set(0, 0.45, 0.02);
-  root.add(chairSeat);
+  chairGroup.add(chairSeat);
 
   const chairBack = new THREE.Mesh(
     new THREE.CapsuleGeometry(0.2, 0.36, 8, 16),
@@ -310,22 +356,51 @@ export function createInspectorMoreau(): InspectorRig {
   chairBack.position.set(0, 0.82, -0.22);
   chairBack.rotation.x = -0.06;
   chairBack.castShadow = true;
-  root.add(chairBack);
+  chairGroup.add(chairBack);
 
   const chairStem = new THREE.Mesh(
     new THREE.CylinderGeometry(0.024, 0.032, 0.43, 14),
     metalMat,
   );
   chairStem.position.set(0, 0.225, 0);
-  root.add(chairStem);
+  chairGroup.add(chairStem);
 
   for (let i = 0; i < 5; i++) {
     const ang = (i / 5) * Math.PI * 2;
     const starArm = new THREE.Mesh(new THREE.BoxGeometry(0.028, 0.02, 0.26), metalMat);
     starArm.position.set(Math.sin(ang) * 0.12, 0.03, Math.cos(ang) * 0.12);
     starArm.rotation.y = ang;
-    root.add(starArm);
+    chairGroup.add(starArm);
   }
+  root.add(chairGroup);
+
+  // Standing legs group (enabled when chairGroup is hidden)
+  const legsGroup = new THREE.Group();
+  legsGroup.visible = false;
+  const buildLeg = (x: number) => {
+    const leg = new THREE.Group();
+    leg.position.set(x, 0, 0.02);
+    const thighAndCalf = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.072, 0.056, 0.84, 14),
+      trouserMat,
+    );
+    thighAndCalf.position.y = 0.44;
+    thighAndCalf.castShadow = true;
+    leg.add(thighAndCalf);
+
+    const shoe = new THREE.Mesh(new THREE.BoxGeometry(0.088, 0.055, 0.19), shoeMat);
+    shoe.position.set(0, 0.028, 0.035);
+    shoe.castShadow = true;
+    leg.add(shoe);
+    legsGroup.add(leg);
+  };
+  buildLeg(-0.095);
+  buildLeg(0.095);
+  const pelvis = new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.16, 0.14, 18), trouserMat);
+  pelvis.scale.set(1.15, 1, 0.72);
+  pelvis.position.set(0, 0.85, 0.02);
+  legsGroup.add(pelvis);
+  root.add(legsGroup);
 
   // Upper body assembly
   const upperBody = new THREE.Group();
@@ -603,25 +678,32 @@ export function createInspectorMoreau(): InspectorRig {
       arm.add(watch);
     }
 
+    let penMeshRef: THREE.Mesh | null = null;
     if (withPen) {
       const pen = new THREE.Mesh(new THREE.CylinderGeometry(0.0045, 0.0038, 0.14, 10), metalMat);
       pen.rotation.x = Math.PI / 2.2;
       pen.rotation.z = 0.35;
       pen.position.set(-0.1, -0.165, 0.47);
       arm.add(pen);
+      penMeshRef = pen;
     }
 
     upperBody.add(arm);
-    return arm;
+    return { arm, penMeshRef };
   };
 
-  const leftArm = buildArm(-1, false);
-  const rightArm = buildArm(1, true);
+  const leftBuilt = buildArm(-1, false);
+  const rightBuilt = buildArm(1, true);
+  const leftArm = leftBuilt.arm;
+  const rightArm = rightBuilt.arm;
+  const penMesh = rightBuilt.penMeshRef;
 
   root.add(upperBody);
 
   return {
     root,
+    chairGroup,
+    legsGroup,
     upperBody,
     headGroup,
     browGroup,
@@ -632,10 +714,12 @@ export function createInspectorMoreau(): InspectorRig {
     mouthGroup,
     leftArm,
     rightArm,
+    penMesh,
     coatMat,
     shirtMat,
     tieMat,
     hairMat,
+    trouserMat,
     glassesGroup,
     longHairBack,
   };
@@ -673,6 +757,35 @@ export function createSmartphoneProp(): SmartphonePropRig {
 
 export function createApartmentEnvironment(anisotropy: number): THREE.Group {
   const group = new THREE.Group();
+
+  // Dedicated warm parquet floor & dark plaster walls (no grey police shell!)
+  const aptFloor = new THREE.Mesh(
+    new THREE.PlaneGeometry(10, 10),
+    new THREE.MeshStandardMaterial({
+      map: createParquetTexture(anisotropy, false),
+      roughness: 0.62,
+      metalness: 0.04,
+    }),
+  );
+  aptFloor.rotation.x = -Math.PI / 2;
+  aptFloor.receiveShadow = true;
+  group.add(aptFloor);
+
+  const aptWallMat = new THREE.MeshStandardMaterial({
+    color: 0x201d26,
+    roughness: 0.88,
+    metalness: 0.03,
+  });
+  const backWall = new THREE.Mesh(new THREE.PlaneGeometry(10, 4.4), aptWallMat);
+  backWall.position.set(0, 2.2, -2.45);
+  backWall.receiveShadow = true;
+  const leftWall = new THREE.Mesh(new THREE.PlaneGeometry(10, 4.4), aptWallMat);
+  leftWall.rotation.y = Math.PI / 2;
+  leftWall.position.set(-3.4, 2.2, 0);
+  const rightWall = new THREE.Mesh(new THREE.PlaneGeometry(10, 4.4), aptWallMat);
+  rightWall.rotation.y = -Math.PI / 2;
+  rightWall.position.set(3.4, 2.2, 0);
+  group.add(backWall, leftWall, rightWall);
 
   // Warm living-room walnut coffee table (replaces metal interrogation desk here)
   group.add(createWoodDesk(anisotropy, false));
@@ -761,8 +874,8 @@ export function createApartmentEnvironment(anisotropy: number): THREE.Group {
   return group;
 }
 
-export function createStreetCarEnvironment(anisotropy: number): THREE.Group {
-  const group = new THREE.Group();
+export function createStreetCarEnvironment(anisotropy: number): StreetCarRig {
+  const root = new THREE.Group();
 
   // Wet nocturnal asphalt road extending ahead
   const road = new THREE.Mesh(
@@ -777,17 +890,17 @@ export function createStreetCarEnvironment(anisotropy: number): THREE.Group {
   );
   road.rotation.x = -Math.PI / 2;
   road.position.set(0, 0.012, -3.5);
-  group.add(road);
+  root.add(road);
 
   // Dark sidewalk curb + distant Parisian facades
   const buildingMat = new THREE.MeshStandardMaterial({ color: 0x11151d, roughness: 0.92 });
   const leftFacade = new THREE.Mesh(new THREE.BoxGeometry(2.8, 5.2, 10), buildingMat);
   leftFacade.position.set(-4.2, 2.6, -4.5);
-  group.add(leftFacade);
+  root.add(leftFacade);
 
   const rightFacade = new THREE.Mesh(new THREE.BoxGeometry(2.8, 5.2, 10), buildingMat);
   rightFacade.position.set(4.2, 2.6, -4.5);
-  group.add(rightFacade);
+  root.add(rightFacade);
 
   // Car hood silhouette outside windshield
   const carPaint = new THREE.MeshPhysicalMaterial({
@@ -800,17 +913,36 @@ export function createStreetCarEnvironment(anisotropy: number): THREE.Group {
   const hood = new THREE.Mesh(new THREE.BoxGeometry(1.95, 0.14, 1.35), carPaint);
   hood.position.set(0, 0.72, -1.35);
   hood.rotation.x = 0.06;
-  group.add(hood);
+  root.add(hood);
+
+  // Animated windshield wipers at base of windshield
+  const wiperMat = new THREE.MeshStandardMaterial({ color: 0x0b0e14, roughness: 0.45, metalness: 0.6 });
+  const buildWiper = (pivotX: number) => {
+    const pivot = new THREE.Group();
+    pivot.position.set(pivotX, 0.92, -0.76);
+    pivot.rotation.x = -0.35;
+    const arm = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.46, 0.014), wiperMat);
+    arm.position.set(0, 0.23, 0);
+    pivot.add(arm);
+    const blade = new THREE.Mesh(new THREE.BoxGeometry(0.014, 0.34, 0.022), wiperMat);
+    blade.position.set(0.03, 0.34, 0.01);
+    blade.rotation.z = -0.15;
+    pivot.add(blade);
+    root.add(pivot);
+    return pivot;
+  };
+  const wiperLeft = buildWiper(-0.55);
+  const wiperRight = buildWiper(0.08);
 
   // Soft-touch cabin dashboard & center console
   const dashMat = new THREE.MeshStandardMaterial({ color: 0x14171f, roughness: 0.62, metalness: 0.2 });
   const dash = new THREE.Mesh(new THREE.BoxGeometry(2.05, 0.24, 0.56), dashMat);
   dash.position.set(0, 0.78, -0.52);
-  group.add(dash);
+  root.add(dash);
 
   const dashHood = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.11, 0.24), dashMat);
   dashHood.position.set(-0.42, 0.92, -0.58);
-  group.add(dashHood);
+  root.add(dashHood);
 
   // Illuminated gauge cluster screen
   const gaugeScreen = new THREE.Mesh(
@@ -824,7 +956,7 @@ export function createStreetCarEnvironment(anisotropy: number): THREE.Group {
     }),
   );
   gaugeScreen.position.set(-0.42, 0.9, -0.455);
-  group.add(gaugeScreen);
+  root.add(gaugeScreen);
 
   // Center console infotainment glow
   const centerScreen = new THREE.Mesh(
@@ -838,19 +970,21 @@ export function createStreetCarEnvironment(anisotropy: number): THREE.Group {
   );
   centerScreen.position.set(0.06, 0.89, -0.42);
   centerScreen.rotation.x = -0.15;
-  group.add(centerScreen);
+  root.add(centerScreen);
 
-  // Steering wheel + hub
+  // Steering wheel group
+  const wheelGroup = new THREE.Group();
+  wheelGroup.position.set(-0.42, 0.92, -0.25);
+  wheelGroup.rotation.x = 0.35;
   const wheelMat = new THREE.MeshStandardMaterial({ color: 0x1c2028, roughness: 0.42, metalness: 0.35 });
   const wheel = new THREE.Mesh(new THREE.TorusGeometry(0.19, 0.022, 12, 28), wheelMat);
-  wheel.position.set(-0.42, 0.92, -0.25);
-  wheel.rotation.x = 0.35;
-  group.add(wheel);
-
+  wheelGroup.add(wheel);
   const wheelHub = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.055, 0.03, 16), wheelMat);
-  wheelHub.rotation.x = Math.PI / 2 + 0.35;
-  wheelHub.position.set(-0.42, 0.92, -0.24);
-  group.add(wheelHub);
+  wheelHub.rotation.x = Math.PI / 2;
+  wheelGroup.add(wheelHub);
+  const spoke = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.032, 0.02), wheelMat);
+  wheelGroup.add(spoke);
+  root.add(wheelGroup);
 
   // Windshield A-pillars + roof header + rearview mirror
   const pillarGeo = new THREE.CylinderGeometry(0.036, 0.042, 1.08, 10);
@@ -860,15 +994,15 @@ export function createStreetCarEnvironment(anisotropy: number): THREE.Group {
   const rightPillar = new THREE.Mesh(pillarGeo, dashMat);
   rightPillar.position.set(0.96, 1.32, -0.48);
   rightPillar.rotation.set(-0.48, 0, 0.12);
-  group.add(leftPillar, rightPillar);
+  root.add(leftPillar, rightPillar);
 
   const roofHeader = new THREE.Mesh(new THREE.BoxGeometry(2.05, 0.08, 0.25), dashMat);
   roofHeader.position.set(0, 1.72, -0.18);
-  group.add(roofHeader);
+  root.add(roofHeader);
 
   const rearview = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.06, 0.03), dashMat);
   rearview.position.set(0, 1.56, -0.28);
-  group.add(rearview);
+  root.add(rearview);
 
   // Passenger-seat leather tray / surface so smartphone & evidence sit grounded in car
   const tray = new THREE.Mesh(
@@ -876,7 +1010,7 @@ export function createStreetCarEnvironment(anisotropy: number): THREE.Group {
     new THREE.MeshStandardMaterial({ color: 0x1a1e26, roughness: 0.72 }),
   );
   tray.position.set(0.16, TABLE_TOP_Y - 0.02, 0.12);
-  group.add(tray);
+  root.add(tray);
 
   // Sodium streetlamp outside casting warm amber glow
   const pole = new THREE.Mesh(
@@ -884,7 +1018,7 @@ export function createStreetCarEnvironment(anisotropy: number): THREE.Group {
     new THREE.MeshStandardMaterial({ color: 0x1f2937, roughness: 0.5, metalness: 0.72 }),
   );
   pole.position.set(1.45, 1.8, -3.2);
-  group.add(pole);
+  root.add(pole);
 
   const arm = new THREE.Mesh(
     new THREE.CylinderGeometry(0.025, 0.03, 0.65, 10),
@@ -892,7 +1026,7 @@ export function createStreetCarEnvironment(anisotropy: number): THREE.Group {
   );
   arm.rotation.z = Math.PI / 2;
   arm.position.set(1.18, 3.45, -3.2);
-  group.add(arm);
+  root.add(arm);
 
   const lampHead = new THREE.Mesh(
     new THREE.BoxGeometry(0.28, 0.08, 0.18),
@@ -903,9 +1037,13 @@ export function createStreetCarEnvironment(anisotropy: number): THREE.Group {
     }),
   );
   lampHead.position.set(0.9, 3.41, -3.2);
-  group.add(lampHead);
+  root.add(lampHead);
 
-  return group;
+  const passingLight = new THREE.PointLight(0xf59e0b, 1.6, 7.5, 1.5);
+  passingLight.position.set(-2.0, 2.2, -2.5);
+  root.add(passingLight);
+
+  return { root, wiperLeft, wiperRight, wheelGroup, passingLight };
 }
 
 export function createPoliceLobbyEnvironment(): THREE.Group {
@@ -953,6 +1091,34 @@ export function createPoliceLobbyEnvironment(): THREE.Group {
 
 export function createVasseurApartmentEnvironment(anisotropy: number): THREE.Group {
   const group = new THREE.Group();
+
+  // Dark walnut parquet & executive library walls
+  const floor = new THREE.Mesh(
+    new THREE.PlaneGeometry(10, 10),
+    new THREE.MeshStandardMaterial({
+      map: createParquetTexture(anisotropy, true),
+      roughness: 0.5,
+      metalness: 0.05,
+    }),
+  );
+  floor.rotation.x = -Math.PI / 2;
+  floor.receiveShadow = true;
+  group.add(floor);
+
+  const wallMat = new THREE.MeshStandardMaterial({
+    map: createGalleryWallTexture(anisotropy),
+    roughness: 0.82,
+    metalness: 0.05,
+  });
+  const backWall = new THREE.Mesh(new THREE.PlaneGeometry(10, 4.4), wallMat);
+  backWall.position.set(0, 2.2, -2.45);
+  const leftWall = new THREE.Mesh(new THREE.PlaneGeometry(10, 4.4), wallMat);
+  leftWall.rotation.y = Math.PI / 2;
+  leftWall.position.set(-3.4, 2.2, 0);
+  const rightWall = new THREE.Mesh(new THREE.PlaneGeometry(10, 4.4), wallMat);
+  rightWall.rotation.y = -Math.PI / 2;
+  rightWall.position.set(3.4, 2.2, 0);
+  group.add(backWall, leftWall, rightWall);
 
   // Dark executive walnut desk (replaces institutional interrogation desk here)
   group.add(createWoodDesk(anisotropy, true));
@@ -1013,6 +1179,374 @@ export function createVasseurApartmentEnvironment(anisotropy: number): THREE.Gro
   group.add(safeDial);
 
   return group;
+}
+
+export function createArtGalleryEnvironment(
+  anisotropy: number,
+  allowShadows: boolean,
+): ArtGalleryRig {
+  const root = new THREE.Group();
+
+  // Warm French parquet gallery floor
+  const floor = new THREE.Mesh(
+    new THREE.PlaneGeometry(11, 11),
+    new THREE.MeshPhysicalMaterial({
+      map: createParquetTexture(anisotropy, false),
+      roughness: 0.42,
+      metalness: 0.04,
+      clearcoat: 0.35,
+      clearcoatRoughness: 0.28,
+    }),
+  );
+  floor.rotation.x = -Math.PI / 2;
+  floor.receiveShadow = true;
+  root.add(floor);
+
+  // Gallery wainscoting walls (deep plum-charcoal + gold dado)
+  const galleryWallMat = new THREE.MeshStandardMaterial({
+    map: createGalleryWallTexture(anisotropy),
+    roughness: 0.8,
+    metalness: 0.06,
+  });
+  const backWall = new THREE.Mesh(new THREE.PlaneGeometry(11, 4.6), galleryWallMat);
+  backWall.position.set(0, 2.3, -2.65);
+  backWall.receiveShadow = true;
+  const leftWall = new THREE.Mesh(new THREE.PlaneGeometry(11, 4.6), galleryWallMat);
+  leftWall.rotation.y = Math.PI / 2;
+  leftWall.position.set(-3.55, 2.3, 0);
+  const rightWall = new THREE.Mesh(new THREE.PlaneGeometry(11, 4.6), galleryWallMat);
+  rightWall.rotation.y = -Math.PI / 2;
+  rightWall.position.set(3.55, 2.3, 0);
+  root.add(backWall, leftWall, rightWall);
+
+  // Double glass gallery doors at back right with rainy night skyline & flashing police lights outside
+  const brassMat = new THREE.MeshStandardMaterial({ color: 0xb68d40, roughness: 0.28, metalness: 0.88 });
+  const doorFrame = new THREE.Mesh(new THREE.BoxGeometry(1.75, 2.45, 0.09), brassMat);
+  doorFrame.position.set(1.55, 1.25, -2.61);
+  root.add(doorFrame);
+
+  const glassNight = new THREE.Mesh(
+    new THREE.PlaneGeometry(1.58, 2.28),
+    new THREE.MeshStandardMaterial({
+      map: createNightWindowTexture(anisotropy),
+      emissive: 0x1e293b,
+      emissiveMap: createNightWindowTexture(anisotropy),
+      emissiveIntensity: 0.72,
+      roughness: 0.14,
+    }),
+  );
+  glassNight.position.set(1.55, 1.25, -2.55);
+  root.add(glassNight);
+
+  const doorMullion = new THREE.Mesh(new THREE.BoxGeometry(0.04, 2.3, 0.05), brassMat);
+  doorMullion.position.set(1.55, 1.25, -2.53);
+  root.add(doorMullion);
+
+  // Exterior police cruiser strobes flashing through gallery door glass
+  const policeBlueLight = new THREE.PointLight(0x3b82f6, 2.4, 7.5, 1.4);
+  policeBlueLight.position.set(1.2, 1.65, -2.1);
+  const policeRedLight = new THREE.PointLight(0xef4444, 1.8, 7.5, 1.4);
+  policeRedLight.position.set(1.9, 1.55, -2.1);
+  root.add(policeBlueLight, policeRedLight);
+
+  // Framed oil paintings along the back wall (center one slightly askew!)
+  const buildPainting = (
+    x: number,
+    y: number,
+    z: number,
+    w: number,
+    h: number,
+    rotZ: number,
+    variant: 'atelier_octobre' | 'nocturne_seine' | 'portrait_rouge',
+  ) => {
+    const pGroup = new THREE.Group();
+    pGroup.position.set(x, y, z);
+    pGroup.rotation.z = rotZ;
+
+    const frame = new THREE.Mesh(new THREE.BoxGeometry(w + 0.14, h + 0.14, 0.06), brassMat);
+    frame.castShadow = true;
+    pGroup.add(frame);
+
+    const canvas = new THREE.Mesh(
+      new THREE.PlaneGeometry(w, h),
+      new THREE.MeshStandardMaterial({
+        map: createPaintingTexture(variant, anisotropy),
+        roughness: 0.45,
+        metalness: 0.04,
+      }),
+    );
+    canvas.position.z = 0.034;
+    pGroup.add(canvas);
+
+    // Brass museum plaque beneath frame
+    const plaque = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.055, 0.02), brassMat);
+    plaque.position.set(0, -h / 2 - 0.16, 0.01);
+    pGroup.add(plaque);
+
+    root.add(pGroup);
+  };
+
+  buildPainting(-1.85, 1.72, -2.6, 1.05, 0.78, 0, 'nocturne_seine');
+  buildPainting(-0.18, 1.78, -2.6, 1.24, 0.92, -0.055, 'atelier_octobre'); // noticeably askew
+
+  // Track lighting rail + warm spotlight onto the askew masterpiece
+  const trackBar = new THREE.Mesh(
+    new THREE.BoxGeometry(3.2, 0.045, 0.06),
+    new THREE.MeshStandardMaterial({ color: 0x111318, roughness: 0.4, metalness: 0.8 }),
+  );
+  trackBar.position.set(-0.6, 3.05, -1.65);
+  root.add(trackBar);
+
+  const spotlightCenter = new THREE.SpotLight(0xffdfb0, 6.2, 8.5, Math.PI / 4.2, 0.58, 1.2);
+  spotlightCenter.position.set(-0.2, 2.98, -1.55);
+  spotlightCenter.target.position.set(-0.18, 1.45, -2.6);
+  if (allowShadows) {
+    spotlightCenter.castShadow = true;
+    spotlightCenter.shadow.mapSize.set(1024, 1024);
+    spotlightCenter.shadow.bias = -0.0005;
+  }
+  root.add(spotlightCenter, spotlightCenter.target);
+
+  // Foreground-left gallery sculpture pedestal with glass display cloche
+  const pedestal = new THREE.Mesh(
+    new THREE.BoxGeometry(0.46, 1.04, 0.46),
+    new THREE.MeshStandardMaterial({ color: 0x1c2128, roughness: 0.35, metalness: 0.2 }),
+  );
+  pedestal.position.set(-1.18, 0.52, -0.55);
+  pedestal.castShadow = true;
+  pedestal.receiveShadow = true;
+  root.add(pedestal);
+
+  const sculpture = new THREE.Mesh(
+    new THREE.TorusKnotGeometry(0.085, 0.026, 48, 12),
+    brassMat,
+  );
+  sculpture.position.set(-1.18, 1.2, -0.55);
+  sculpture.castShadow = true;
+  root.add(sculpture);
+
+  const cloche = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.16, 0.16, 0.34, 24),
+    new THREE.MeshPhysicalMaterial({
+      color: 0xe2e8f0,
+      transparent: true,
+      opacity: 0.2,
+      roughness: 0.06,
+      clearcoat: 1.0,
+    }),
+  );
+  cloche.position.set(-1.18, 1.21, -0.55);
+  root.add(cloche);
+
+  // Chrome stanchions + animated yellow/black POLICE perimeter tape
+  const chromeMat = new THREE.MeshStandardMaterial({ color: 0xd1d5db, roughness: 0.2, metalness: 0.92 });
+  for (const sx of [-1.05, 1.05]) {
+    const base = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.14, 0.03, 20), chromeMat);
+    base.position.set(sx, 0.015, -0.18);
+    const post = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.022, 0.92, 16), chromeMat);
+    post.position.set(sx, 0.47, -0.18);
+    post.castShadow = true;
+    const cap = new THREE.Mesh(new THREE.SphereGeometry(0.036, 14, 12), brassMat);
+    cap.position.set(sx, 0.94, -0.18);
+    root.add(base, post, cap);
+  }
+
+  const cordonTape = new THREE.Mesh(
+    new THREE.PlaneGeometry(2.12, 0.082, 12, 1),
+    new THREE.MeshStandardMaterial({
+      map: createPoliceTapeTexture(anisotropy),
+      roughness: 0.45,
+      side: THREE.DoubleSide,
+    }),
+  );
+  cordonTape.position.set(0, 0.82, -0.18);
+  root.add(cordonTape);
+
+  // Low dark-marble champagne plinth at TABLE_TOP_Y on the right for phone/evidence grounding
+  const plinth = new THREE.Mesh(
+    new THREE.BoxGeometry(0.88, TABLE_TOP_Y, 0.56),
+    new THREE.MeshPhysicalMaterial({
+      color: 0x161920,
+      roughness: 0.22,
+      metalness: 0.12,
+      clearcoat: 0.7,
+    }),
+  );
+  plinth.position.set(0.62, TABLE_TOP_Y / 2, 0.18);
+  plinth.castShadow = true;
+  plinth.receiveShadow = true;
+  root.add(plinth);
+
+  const fluteMat = new THREE.MeshPhysicalMaterial({
+    color: 0xf8fafc,
+    transparent: true,
+    opacity: 0.4,
+    roughness: 0.06,
+    clearcoat: 1.0,
+  });
+  for (const [fx, fz] of [[0.78, 0.06], [0.89, 0.14]]) {
+    const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.005, 0.022, 0.11, 12), fluteMat);
+    stem.position.set(fx, TABLE_TOP_Y + 0.055, fz);
+    const bowl = new THREE.Mesh(new THREE.CylinderGeometry(0.026, 0.012, 0.11, 14), fluteMat);
+    bowl.position.set(fx, TABLE_TOP_Y + 0.15, fz);
+    root.add(stem, bowl);
+  }
+
+  return { root, policeBlueLight, policeRedLight, cordonTape, spotlightCenter };
+}
+
+export function createGalleryReserveEnvironment(
+  anisotropy: number,
+  allowShadows: boolean,
+): GalleryReserveRig {
+  const root = new THREE.Group();
+
+  // Industrial concrete floor & riveted vault steel walls
+  const floor = new THREE.Mesh(
+    new THREE.PlaneGeometry(10, 10),
+    new THREE.MeshStandardMaterial({
+      map: createReserveFloorTexture(anisotropy),
+      roughness: 0.78,
+      metalness: 0.12,
+    }),
+  );
+  floor.rotation.x = -Math.PI / 2;
+  floor.receiveShadow = true;
+  root.add(floor);
+
+  const vaultWallMat = new THREE.MeshStandardMaterial({
+    map: createReserveWallTexture(anisotropy),
+    roughness: 0.65,
+    metalness: 0.35,
+  });
+  const backWall = new THREE.Mesh(new THREE.PlaneGeometry(10, 4.4), vaultWallMat);
+  backWall.position.set(0, 2.2, -2.55);
+  backWall.receiveShadow = true;
+  const leftWall = new THREE.Mesh(new THREE.PlaneGeometry(10, 4.4), vaultWallMat);
+  leftWall.rotation.y = Math.PI / 2;
+  leftWall.position.set(-3.4, 2.2, 0);
+  const rightWall = new THREE.Mesh(new THREE.PlaneGeometry(10, 4.4), vaultWallMat);
+  rightWall.rotation.y = -Math.PI / 2;
+  rightWall.position.set(3.4, 2.2, 0);
+  root.add(backWall, leftWall, rightWall);
+
+  // Armored steel reserve door + blinking #03 keypad on back-right wall
+  const steelMat = new THREE.MeshStandardMaterial({ color: 0x262e3a, roughness: 0.36, metalness: 0.85 });
+  const vaultDoor = new THREE.Mesh(new THREE.BoxGeometry(1.22, 2.24, 0.08), steelMat);
+  vaultDoor.position.set(1.55, 1.12, -2.51);
+  root.add(vaultDoor);
+
+  const keypadBox = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.24, 0.05), steelMat);
+  keypadBox.position.set(0.8, 1.38, -2.51);
+  root.add(keypadBox);
+
+  const keypadLedMat = new THREE.MeshStandardMaterial({
+    color: 0x38bdf8,
+    emissive: 0x22d3ee,
+    emissiveIntensity: 1.6,
+    roughness: 0.2,
+  });
+  const keypadLed = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.04, 0.02), keypadLedMat);
+  keypadLed.position.set(0.8, 1.44, -2.478);
+  root.add(keypadLed);
+
+  // Metal art-storage racks on left with stacked canvases
+  const rackMat = new THREE.MeshStandardMaterial({ color: 0x374151, roughness: 0.42, metalness: 0.78 });
+  for (const rx of [-2.1, -1.2]) {
+    const post = new THREE.Mesh(new THREE.BoxGeometry(0.05, 2.1, 0.05), rackMat);
+    post.position.set(rx, 1.05, -1.95);
+    root.add(post);
+  }
+  const shelf = new THREE.Mesh(new THREE.BoxGeometry(1.05, 0.04, 0.65), rackMat);
+  shelf.position.set(-1.65, 1.05, -2.05);
+  root.add(shelf);
+
+  const crateMat = new THREE.MeshStandardMaterial({
+    map: createWoodTableTexture(anisotropy, false),
+    roughness: 0.72,
+  });
+  for (let i = 0; i < 3; i++) {
+    const canvasFrame = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.82, 0.62), crateMat);
+    canvasFrame.position.set(-1.9 + i * 0.14, 0.42, -2.05);
+    canvasFrame.rotation.z = 0.08;
+    root.add(canvasFrame);
+  }
+
+  // Central forensic UV inspection table (top at TABLE_TOP_Y so evidence props sit cleanly on it)
+  const tableMat = new THREE.MeshStandardMaterial({ color: 0x1b222d, roughness: 0.55, metalness: 0.5 });
+  const tableTop = new THREE.Mesh(new THREE.BoxGeometry(1.75, 0.05, 0.96), tableMat);
+  tableTop.position.set(0, TABLE_TOP_Y - 0.025, 0.04);
+  tableTop.castShadow = true;
+  tableTop.receiveShadow = true;
+  root.add(tableTop);
+  for (const [lx, lz] of [[-0.78, -0.34], [0.78, -0.34], [-0.78, 0.42], [0.78, 0.42]]) {
+    const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, TABLE_TOP_Y - 0.04, 12), rackMat);
+    leg.position.set(lx, (TABLE_TOP_Y - 0.04) / 2, lz);
+    root.add(leg);
+  }
+
+  // Tilted easel/painting under UV inspection lamp on left-rear of table
+  const easelStand = new THREE.Mesh(new THREE.BoxGeometry(0.54, 0.04, 0.36), crateMat);
+  easelStand.position.set(-0.34, TABLE_TOP_Y + 0.14, -0.18);
+  easelStand.rotation.x = -0.58;
+  root.add(easelStand);
+
+  const uvPaintingMat = new THREE.MeshStandardMaterial({
+    map: createPaintingTexture('uv_forged', anisotropy),
+    emissive: 0x9333ea,
+    emissiveMap: createPaintingTexture('uv_forged', anisotropy),
+    emissiveIntensity: 0.72,
+    roughness: 0.38,
+  });
+  const forgedCanvas = new THREE.Mesh(new THREE.PlaneGeometry(0.5, 0.36), uvPaintingMat);
+  forgedCanvas.position.set(-0.34, TABLE_TOP_Y + 0.16, -0.155);
+  forgedCanvas.rotation.x = -0.58;
+  root.add(forgedCanvas);
+
+  // Suspended UV blacklight tube & violet spotlight over the table
+  const uvBarHousing = new THREE.Mesh(new THREE.BoxGeometry(0.82, 0.05, 0.12), steelMat);
+  uvBarHousing.position.set(-0.22, 1.56, -0.05);
+  root.add(uvBarHousing);
+
+  const uvTubeMat = new THREE.MeshStandardMaterial({
+    color: 0xd8b4fe,
+    emissive: 0xa855f7,
+    emissiveIntensity: 2.6,
+    roughness: 0.15,
+  });
+  const uvTube = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 0.74, 14), uvTubeMat);
+  uvTube.rotation.z = Math.PI / 2;
+  uvTube.position.set(-0.22, 1.525, -0.05);
+  root.add(uvTube);
+
+  const uvSpotLight = new THREE.SpotLight(0xa855f7, 6.8, 5.5, Math.PI / 3.2, 0.65, 1.2);
+  uvSpotLight.position.set(-0.22, 1.5, -0.05);
+  uvSpotLight.target.position.set(-0.25, TABLE_TOP_Y, -0.06);
+  if (allowShadows) {
+    uvSpotLight.castShadow = true;
+    uvSpotLight.shadow.mapSize.set(1024, 1024);
+    uvSpotLight.shadow.bias = -0.0005;
+  }
+  root.add(uvSpotLight, uvSpotLight.target);
+
+  // Rotating ceiling ventilation fan
+  const ceilingFan = new THREE.Group();
+  ceilingFan.position.set(0.35, 2.75, -0.8);
+  const fanHub = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.11, 0.12, 16), steelMat);
+  ceilingFan.add(fanHub);
+  for (let i = 0; i < 4; i++) {
+    const blade = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.014, 0.11), rackMat);
+    blade.rotation.y = (i / 4) * Math.PI * 2;
+    blade.position.set(
+      Math.cos((i / 4) * Math.PI * 2) * 0.36,
+      0,
+      Math.sin((i / 4) * Math.PI * 2) * 0.36,
+    );
+    ceilingFan.add(blade);
+  }
+  root.add(ceilingFan);
+
+  return { root, uvSpotLight, uvTubeMat, uvPaintingMat, keypadLedMat, ceilingFan };
 }
 
 export function createTapeRecorder(): TapeRecorderRig {

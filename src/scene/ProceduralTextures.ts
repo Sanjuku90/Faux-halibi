@@ -480,3 +480,238 @@ export function createContactShadowTexture(): THREE.CanvasTexture {
   tex.needsUpdate = true;
   return tex;
 }
+
+export function createParquetTexture(anisotropy: number, darkTone = false): THREE.CanvasTexture {
+  const canvas = document.createElement('canvas');
+  canvas.width = 512;
+  canvas.height = 512;
+  const ctx = canvas.getContext('2d')!;
+
+  ctx.fillStyle = darkTone ? '#1a120d' : '#2a1c13';
+  ctx.fillRect(0, 0, 512, 512);
+
+  const plankW = 64;
+  const plankH = 128;
+  for (let y = 0; y < 512; y += plankH) {
+    for (let x = 0; x < 512; x += plankW) {
+      const idx = (x / plankW + y / plankH) % 4;
+      const base = darkTone ? 24 : 42;
+      const tone = base + idx * 7;
+      ctx.fillStyle = `rgb(${tone + 18}, ${tone + 6}, ${Math.max(8, tone - 6)})`;
+      ctx.fillRect(x + 1, y + 1, plankW - 2, plankH - 2);
+
+      ctx.fillStyle = 'rgba(0,0,0,0.22)';
+      for (let g = 0; g < 6; g++) {
+        ctx.fillRect(x + 4 + g * 9, y + 4, 1, plankH - 8);
+      }
+      ctx.strokeStyle = 'rgba(0,0,0,0.45)';
+      ctx.lineWidth = 2;
+      ctx.strokeRect(x + 1, y + 1, plankW - 2, plankH - 2);
+    }
+  }
+
+  return finalizeColorTexture(canvas, anisotropy, 4, 4);
+}
+
+export function createGalleryWallTexture(anisotropy: number): THREE.CanvasTexture {
+  const canvas = document.createElement('canvas');
+  canvas.width = 512;
+  canvas.height = 512;
+  const ctx = canvas.getContext('2d')!;
+
+  const grad = ctx.createLinearGradient(0, 0, 0, 512);
+  grad.addColorStop(0, '#1c1822');
+  grad.addColorStop(0.62, '#2a222d');
+  grad.addColorStop(1, '#141118');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, 512, 512);
+
+  // Subtle vertical gallery damask stripes
+  ctx.fillStyle = 'rgba(255, 240, 220, 0.025)';
+  for (let x = 0; x < 512; x += 32) {
+    ctx.fillRect(x, 0, 12, 360);
+  }
+
+  // Moulding dado rail & paneled wainscoting
+  ctx.fillStyle = '#151218';
+  ctx.fillRect(0, 355, 512, 157);
+  ctx.fillStyle = 'rgba(212, 175, 110, 0.25)';
+  ctx.fillRect(0, 352, 512, 5);
+
+  ctx.strokeStyle = 'rgba(255,255,255,0.06)';
+  ctx.lineWidth = 3;
+  for (let x = 24; x < 512; x += 128) {
+    ctx.strokeRect(x, 376, 84, 110);
+  }
+
+  return finalizeColorTexture(canvas, anisotropy, 2, 1);
+}
+
+export function createPaintingTexture(
+  variant: 'atelier_octobre' | 'nocturne_seine' | 'portrait_rouge' | 'uv_forged',
+  anisotropy: number,
+): THREE.CanvasTexture {
+  const canvas = document.createElement('canvas');
+  canvas.width = 512;
+  canvas.height = 384;
+  const ctx = canvas.getContext('2d')!;
+
+  if (variant === 'atelier_octobre' || variant === 'uv_forged') {
+    const bg = ctx.createLinearGradient(0, 0, 512, 384);
+    bg.addColorStop(0, '#1e293b');
+    bg.addColorStop(0.55, '#47362b');
+    bg.addColorStop(1, '#1f1712');
+    ctx.fillStyle = bg;
+    ctx.fillRect(0, 0, 512, 384);
+
+    // Warm autumn atelier window light + easel composition
+    ctx.fillStyle = '#d97706';
+    ctx.globalAlpha = 0.65;
+    ctx.fillRect(64, 48, 120, 210);
+    ctx.globalAlpha = 1;
+
+    ctx.fillStyle = '#fbbf24';
+    ctx.beginPath();
+    ctx.arc(130, 112, 36, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Bold brushwork strokes
+    const palette = ['#b45309', '#f59e0b', '#38bdf8', '#991b1b', '#fef3c7'];
+    for (let i = 0; i < 42; i++) {
+      ctx.fillStyle = palette[i % palette.length];
+      ctx.globalAlpha = 0.45 + (i % 3) * 0.15;
+      ctx.fillRect(40 + ((i * 53) % 410), 60 + ((i * 37) % 250), 26 + (i % 4) * 14, 10);
+    }
+    ctx.globalAlpha = 1;
+
+    if (variant === 'uv_forged') {
+      // Fluorescent UV overpaint anomalies revealed under blacklight
+      ctx.fillStyle = 'rgba(192, 132, 252, 0.85)';
+      ctx.fillRect(90, 90, 175, 135);
+      ctx.strokeStyle = '#38bdf8';
+      ctx.lineWidth = 6;
+      ctx.strokeRect(86, 86, 183, 143);
+
+      ctx.fillStyle = '#e879f9';
+      ctx.font = 'bold 24px monospace';
+      ctx.fillText('VERNIS RÉCENT · UV', 105, 165);
+      ctx.font = 'bold 16px monospace';
+      ctx.fillStyle = '#bae6fd';
+      ctx.fillText('COPIE ANOMALIE #03', 105, 198);
+    }
+  } else if (variant === 'nocturne_seine') {
+    const sky = ctx.createLinearGradient(0, 0, 0, 384);
+    sky.addColorStop(0, '#090d1a');
+    sky.addColorStop(0.55, '#1e3a5f');
+    sky.addColorStop(1, '#0c1322');
+    ctx.fillStyle = sky;
+    ctx.fillRect(0, 0, 512, 384);
+
+    // Bridge arches + golden water reflections
+    ctx.fillStyle = '#0a0d14';
+    ctx.fillRect(0, 210, 512, 42);
+    for (let x = 40; x < 460; x += 110) {
+      ctx.fillStyle = '#fbbf24';
+      ctx.beginPath();
+      ctx.arc(x + 20, 186, 12, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = 'rgba(251, 191, 36, 0.35)';
+      ctx.fillRect(x + 12, 260, 16, 95);
+    }
+  } else {
+    ctx.fillStyle = '#18141c';
+    ctx.fillRect(0, 0, 512, 384);
+    ctx.fillStyle = '#991b1b';
+    ctx.beginPath();
+    ctx.arc(256, 170, 110, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#f5e6d3';
+    ctx.fillRect(190, 95, 130, 180);
+    ctx.fillStyle = '#111827';
+    ctx.fillRect(210, 130, 90, 110);
+  }
+
+  return finalizeColorTexture(canvas, anisotropy);
+}
+
+export function createPoliceTapeTexture(anisotropy: number): THREE.CanvasTexture {
+  const canvas = document.createElement('canvas');
+  canvas.width = 512;
+  canvas.height = 64;
+  const ctx = canvas.getContext('2d')!;
+
+  ctx.fillStyle = '#facc15';
+  ctx.fillRect(0, 0, 512, 64);
+
+  ctx.fillStyle = '#111827';
+  for (let x = -40; x < 540; x += 64) {
+    ctx.beginPath();
+    ctx.moveTo(x, 0);
+    ctx.lineTo(x + 22, 0);
+    ctx.lineTo(x + 4, 64);
+    ctx.lineTo(x - 18, 64);
+    ctx.closePath();
+    ctx.fill();
+  }
+
+  ctx.fillStyle = '#facc15';
+  ctx.fillRect(58, 14, 396, 36);
+  ctx.fillStyle = '#090d14';
+  ctx.font = 'bold 21px sans-serif';
+  ctx.textAlign = 'center';
+  ctx.fillText('POLICE · NE PAS FRANCHIR · SCÈNE FIGÉE', 256, 39);
+
+  return finalizeColorTexture(canvas, anisotropy, 2, 1);
+}
+
+export function createReserveFloorTexture(anisotropy: number): THREE.CanvasTexture {
+  const canvas = document.createElement('canvas');
+  canvas.width = 512;
+  canvas.height = 512;
+  const ctx = canvas.getContext('2d')!;
+
+  ctx.fillStyle = '#14171d';
+  ctx.fillRect(0, 0, 512, 512);
+
+  for (let i = 0; i < 1600; i++) {
+    const v = 18 + Math.floor(Math.random() * 18);
+    ctx.fillStyle = `rgb(${v}, ${v + 2}, ${v + 5})`;
+    ctx.fillRect(Math.random() * 512, Math.random() * 512, 3, 3);
+  }
+
+  ctx.strokeStyle = 'rgba(245, 158, 11, 0.28)';
+  ctx.lineWidth = 6;
+  ctx.strokeRect(24, 24, 464, 464);
+
+  return finalizeColorTexture(canvas, anisotropy, 3, 3);
+}
+
+export function createReserveWallTexture(anisotropy: number): THREE.CanvasTexture {
+  const canvas = document.createElement('canvas');
+  canvas.width = 512;
+  canvas.height = 512;
+  const ctx = canvas.getContext('2d')!;
+
+  const grad = ctx.createLinearGradient(0, 0, 0, 512);
+  grad.addColorStop(0, '#11161f');
+  grad.addColorStop(0.5, '#19212e');
+  grad.addColorStop(1, '#0e131a');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, 512, 512);
+
+  // Industrial steel vault seams & rivets
+  ctx.strokeStyle = 'rgba(0,0,0,0.45)';
+  ctx.lineWidth = 3;
+  for (let x = 0; x < 512; x += 128) {
+    ctx.strokeRect(x, 0, 128, 512);
+  }
+  ctx.fillStyle = 'rgba(148, 163, 184, 0.16)';
+  for (let x = 16; x < 512; x += 128) {
+    for (let y = 32; y < 512; y += 96) {
+      ctx.fillRect(x, y, 4, 4);
+      ctx.fillRect(x + 92, y, 4, 4);
+    }
+  }
+
+  return finalizeColorTexture(canvas, anisotropy, 2, 1);
+}

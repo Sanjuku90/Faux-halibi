@@ -9,13 +9,20 @@ import {
   ExpressionMood,
   LevelNumber,
   SceneLocation,
+  StoryId,
 } from '../engine/types';
-import { InspectorExpressionAnimator } from './InspectorExpressionAnimator';
 import {
+  CharacterPoseMode,
+  InspectorExpressionAnimator,
+} from './InspectorExpressionAnimator';
+import {
+  ArtGalleryRig,
   createApartmentEnvironment,
+  createArtGalleryEnvironment,
   createArticulatedLamp,
   createCoffeeMugAndFolder,
   createEvidenceProp,
+  createGalleryReserveEnvironment,
   createInspectorMoreau,
   createInterrogationTable,
   createPoliceLobbyEnvironment,
@@ -24,8 +31,10 @@ import {
   createTapeRecorder,
   createVasseurApartmentEnvironment,
   DeskLampRig,
+  GalleryReserveRig,
   InspectorRig,
   SmartphonePropRig,
+  StreetCarRig,
   TABLE_TOP_Y,
   TapeRecorderRig,
 } from './ProceduralModels';
@@ -45,6 +54,8 @@ const _mouseVec = new THREE.Vector2();
 const PARTICLE_COUNT = 180;
 
 export interface SceneUpdatePayload {
+  storyId?: StoryId;
+  sceneId?: string;
   suspicion: number;
   level: LevelNumber;
   location: SceneLocation;
@@ -77,6 +88,7 @@ export class InterrogationScene {
 
   private roomShellGroup = new THREE.Group();
   private policeTable: THREE.Group;
+  private contactPlane!: THREE.Mesh;
   private ceilingFixture!: THREE.Mesh;
   private tapeRig: TapeRecorderRig;
   private lampRig: DeskLampRig;
@@ -96,11 +108,13 @@ export class InterrogationScene {
   private atmosphereSpeeds!: Float32Array;
   private atmosphereMat!: THREE.PointsMaterial;
 
-  // Location set groups
+  // Distinct location set groups / animated rigs
   private apartmentSet: THREE.Group;
-  private streetCarSet: THREE.Group;
+  private streetCarRig: StreetCarRig;
   private lobbySet: THREE.Group;
   private vasseurSet: THREE.Group;
+  private artGalleryRig: ArtGalleryRig;
+  private galleryReserveRig: GalleryReserveRig;
 
   private evidenceGroup = new THREE.Group();
   private evidenceMeshes = new Map<string, THREE.Group>();
@@ -113,6 +127,8 @@ export class InterrogationScene {
   private onContextLostChange?: (lost: boolean) => void;
 
   // Dynamic state driven by React HUD
+  private storyId: StoryId = 'heures_silencieuses';
+  private activeSceneId = '';
   private suspicion = 16;
   private activeLocation: SceneLocation = 'apartment';
   private activeSpeaker: CharacterId = 'narrator';
@@ -125,6 +141,7 @@ export class InterrogationScene {
   private focusedEvidencePos = new THREE.Vector3(0, TABLE_TOP_Y, 0.26);
   private viewportAspect = 1.6;
   private impactJolt = 0;
+  private prevIsTalking = false;
 
   constructor(
     container: HTMLElement,
@@ -192,7 +209,7 @@ export class InterrogationScene {
     this.controls.dampingFactor = 0.06;
     this.controls.enablePan = false;
     this.controls.minDistance = 0.82;
-    this.controls.maxDistance = 4.2;
+    this.controls.maxDistance = 4.4;
     this.controls.minPolarAngle = 0.42;
     this.controls.maxPolarAngle = Math.PI / 2 - 0.05;
     this.controls.minAzimuthAngle = -Math.PI / 2.2;
@@ -210,7 +227,7 @@ export class InterrogationScene {
     this.scene.add(this.policeTable);
 
     const shadowTex = createContactShadowTexture();
-    const contactPlane = new THREE.Mesh(
+    this.contactPlane = new THREE.Mesh(
       new THREE.PlaneGeometry(3.4, 2.2),
       new THREE.MeshBasicMaterial({
         map: shadowTex,
@@ -219,9 +236,9 @@ export class InterrogationScene {
         depthWrite: false,
       }),
     );
-    contactPlane.rotation.x = -Math.PI / 2;
-    contactPlane.position.y = 0.004;
-    this.scene.add(contactPlane);
+    this.contactPlane.rotation.x = -Math.PI / 2;
+    this.contactPlane.position.y = 0.004;
+    this.scene.add(this.contactPlane);
 
     this.lampRig = createArticulatedLamp(!this.isSoftwareGl);
     this.scene.add(this.lampRig.root);
@@ -230,7 +247,7 @@ export class InterrogationScene {
     this.scene.add(this.primaryRig.root);
     this.primaryAnimator = new InspectorExpressionAnimator(this.primaryRig);
 
-    // Secondary character rig (Sophie Laurent in confrontation scenes)
+    // Secondary character rig (Sophie Laurent / Claire Beaumont in confrontation scenes)
     this.secondaryRig = createInspectorMoreau();
     this.secondaryRig.root.position.set(0.68, 0, -0.78);
     this.secondaryRig.root.rotation.y = -0.26;
@@ -252,12 +269,21 @@ export class InterrogationScene {
     this.dossierAndMug = createCoffeeMugAndFolder(this.anisotropy);
     this.scene.add(this.dossierAndMug);
 
-    // Distinct location-specific sets
+    // Distinct location-specific sets & animated environments
     this.apartmentSet = createApartmentEnvironment(this.anisotropy);
-    this.streetCarSet = createStreetCarEnvironment(this.anisotropy);
+    this.streetCarRig = createStreetCarEnvironment(this.anisotropy);
     this.lobbySet = createPoliceLobbyEnvironment();
     this.vasseurSet = createVasseurApartmentEnvironment(this.anisotropy);
-    this.scene.add(this.apartmentSet, this.streetCarSet, this.lobbySet, this.vasseurSet);
+    this.artGalleryRig = createArtGalleryEnvironment(this.anisotropy, !this.isSoftwareGl);
+    this.galleryReserveRig = createGalleryReserveEnvironment(this.anisotropy, !this.isSoftwareGl);
+    this.scene.add(
+      this.apartmentSet,
+      this.streetCarRig.root,
+      this.lobbySet,
+      this.vasseurSet,
+      this.artGalleryRig.root,
+      this.galleryReserveRig.root,
+    );
 
     this.scene.add(this.evidenceGroup);
     this.raycaster.layers.set(1);
@@ -525,33 +551,54 @@ export class InterrogationScene {
 
   public triggerImpactJolt(intensity = 1) {
     this.impactJolt = Math.min(1.35, Math.max(this.impactJolt, intensity));
+    if (this.primaryRig.root.visible) {
+      this.primaryAnimator.triggerReaction('contradiction_shock');
+    }
+    if (this.secondaryRig.root.visible) {
+      this.secondaryAnimator.triggerReaction('contradiction_shock');
+    }
   }
 
   private configureCharactersAndEnvironment(
     location: SceneLocation,
     presentCharacters: CharacterId[],
   ) {
+    const isStory2 = this.storyId === 'dernier_vernissage';
+
     this.apartmentSet.visible = location === 'apartment';
-    this.streetCarSet.visible = location === 'street_car';
+    this.streetCarRig.root.visible = location === 'street_car';
     this.lobbySet.visible = location === 'police_lobby';
     this.vasseurSet.visible = location === 'vasseur_apartment';
+    this.artGalleryRig.root.visible = location === 'art_gallery';
+    this.galleryReserveRig.root.visible = location === 'gallery_reserve';
 
     const isPoliceRoom =
       location === 'interrogation_room' || location === 'confrontation_room';
 
-    // Hide indoor walls/floor/ceiling when inside street car
-    this.roomShellGroup.visible = location !== 'street_car';
-    // Metal interrogation desk only in police rooms & lobby
+    // Only show concrete police room shell in interrogation, confrontation & lobby!
+    this.roomShellGroup.visible = isPoliceRoom || location === 'police_lobby';
     this.policeTable.visible = isPoliceRoom || location === 'police_lobby';
     this.ceilingFixture.visible = isPoliceRoom || location === 'police_lobby';
     this.clockGroup.visible = isPoliceRoom || location === 'police_lobby';
     this.mirrorGroup.visible = isPoliceRoom;
     this.tapeRig.root.visible = isPoliceRoom;
     this.dossierAndMug.visible = isPoliceRoom || location === 'police_lobby';
+    this.contactPlane.visible =
+      location !== 'street_car' && location !== 'art_gallery' && location !== 'gallery_reserve';
     this.lampRig.root.visible =
       isPoliceRoom || location === 'apartment' || location === 'vasseur_apartment';
+
     this.phoneRig.root.visible =
-      location === 'apartment' || location === 'street_car' || this.hasNotification;
+      location === 'apartment' ||
+      location === 'street_car' ||
+      (location === 'art_gallery' && this.hasNotification) ||
+      (isPoliceRoom && this.hasNotification);
+
+    if (location === 'art_gallery') {
+      this.phoneRig.root.position.set(0.46, TABLE_TOP_Y + 0.008, 0.2);
+    } else {
+      this.phoneRig.root.position.set(0.14, TABLE_TOP_Y + 0.008, 0.34);
+    }
 
     // Atmosphere lighting & particle mode per location
     if (location === 'apartment') {
@@ -571,11 +618,32 @@ export class InterrogationScene {
       this.hemiLight.intensity = 0.42;
       if (this.softboxLight) this.softboxLight.intensity = 0.35;
       this.atmosphereMat.color.setHex(0xbae6fd);
-      this.atmosphereMat.size = 0.032;
-      this.atmosphereMat.opacity = 0.52;
+      this.atmosphereMat.size = 0.034;
+      this.atmosphereMat.opacity = 0.56;
+    } else if (location === 'art_gallery') {
+      this.scene.background = new THREE.Color(0x100d15);
+      this.scene.fog = new THREE.FogExp2(0x100d15, 0.065);
+      this.overheadLight.color.setHex(0xfde68a);
+      this.overheadLight.intensity = 0.92;
+      this.hemiLight.intensity = 0.68;
+      if (this.softboxLight) this.softboxLight.intensity = 0.65;
+      this.atmosphereMat.color.setHex(0xfef3c7);
+      this.atmosphereMat.size = 0.02;
+      this.atmosphereMat.opacity = 0.26;
+    } else if (location === 'gallery_reserve') {
+      this.scene.background = new THREE.Color(0x090812);
+      this.scene.fog = new THREE.FogExp2(0x090812, 0.088);
+      this.overheadLight.color.setHex(0xc4b5fd);
+      this.overheadLight.intensity = 0.45;
+      this.hemiLight.intensity = 0.42;
+      if (this.softboxLight) this.softboxLight.intensity = 0.32;
+      this.atmosphereMat.color.setHex(0xd8b4fe);
+      this.atmosphereMat.size = 0.024;
+      this.atmosphereMat.opacity = 0.42;
     } else if (location === 'police_lobby') {
       this.scene.background = new THREE.Color(0x10151d);
       this.scene.fog = new THREE.FogExp2(0x10151d, 0.08);
+      this.overheadLight.color.setHex(0xd7e6f7);
       this.overheadLight.intensity = 1.65;
       this.hemiLight.intensity = 0.85;
       if (this.softboxLight) this.softboxLight.intensity = 2.0;
@@ -586,6 +654,7 @@ export class InterrogationScene {
       this.scene.background = new THREE.Color(0x090d16);
       this.scene.fog = new THREE.FogExp2(0x090d16, 0.082);
       this.lampRig.spotLight.color.setHex(0xc4dbff);
+      this.overheadLight.color.setHex(0xd7e6f7);
       this.overheadLight.intensity = 1.05;
       this.hemiLight.intensity = 0.6;
       if (this.softboxLight) this.softboxLight.intensity = 1.1;
@@ -593,39 +662,68 @@ export class InterrogationScene {
       this.atmosphereMat.size = 0.022;
       this.atmosphereMat.opacity = 0.3;
     } else {
-      this.scene.background = new THREE.Color(0x0c0f14);
-      this.scene.fog = new THREE.FogExp2(0x0c0f14, 0.088);
-      this.lampRig.spotLight.color.setHex(0xffdfb0);
-      this.overheadLight.intensity = 1.35;
-      this.hemiLight.intensity = 0.68;
-      if (this.softboxLight) this.softboxLight.intensity = 1.6;
-      this.atmosphereMat.color.setHex(0xfde68a);
+      // Interrogation / Confrontation room (distinct cooler/warmer grading for Story 2 vs Story 1)
+      this.scene.background = new THREE.Color(isStory2 ? 0x0d1018 : 0x0c0f14);
+      this.scene.fog = new THREE.FogExp2(isStory2 ? 0x0d1018 : 0x0c0f14, 0.088);
+      this.lampRig.spotLight.color.setHex(isStory2 ? 0xffd08a : 0xffdfb0);
+      this.overheadLight.color.setHex(isStory2 ? 0xc7d2fe : 0xd7e6f7);
+      this.overheadLight.intensity = isStory2 ? 1.15 : 1.35;
+      this.hemiLight.intensity = isStory2 ? 0.62 : 0.68;
+      if (this.softboxLight) this.softboxLight.intensity = isStory2 ? 1.35 : 1.6;
+      this.atmosphereMat.color.setHex(isStory2 ? 0xbfdbfe : 0xfde68a);
       this.atmosphereMat.size = 0.022;
       this.atmosphereMat.opacity = 0.34;
     }
 
-    // Configure primary character visibility & identity (Delcourt / Marc / Agent)
+    // Configure primary character visibility, pose mode & styling
     const hasDelcourt = presentCharacters.includes('delcourt') && location !== 'apartment';
     const hasMarc = presentCharacters.includes('marc');
     const hasAgent = presentCharacters.includes('agent');
     const hasSophie = presentCharacters.includes('sophie');
 
+    let primaryPose: CharacterPoseMode = 'seated_interrogation';
+    if (location === 'art_gallery') {
+      primaryPose = 'standing_gallery';
+    } else if (location === 'gallery_reserve') {
+      primaryPose = 'standing_reserve';
+    } else if (location === 'street_car') {
+      primaryPose = 'car_driver';
+    } else if (location === 'confrontation_room') {
+      primaryPose = 'confrontation_tense';
+    }
+    this.primaryAnimator.setPoseMode(primaryPose);
+
     if (hasDelcourt) {
       this.primaryRig.root.visible = true;
-      this.primaryRig.root.position.set(hasSophie ? -0.44 : 0, 0, -0.82);
-      this.primaryRig.root.rotation.y = hasSophie ? 0.16 : 0;
-      this.primaryRig.coatMat.color.setHex(0x262c36);
-      this.primaryRig.tieMat.color.setHex(0x6b1d28);
+      if (location === 'art_gallery') {
+        this.primaryRig.root.position.set(-0.18, 0, -0.58);
+        this.primaryRig.root.rotation.y = 0.18;
+      } else if (location === 'gallery_reserve') {
+        this.primaryRig.root.position.set(0.32, 0, -0.68);
+        this.primaryRig.root.rotation.y = -0.28;
+      } else {
+        this.primaryRig.root.position.set(hasSophie ? -0.44 : 0, 0, -0.82);
+        this.primaryRig.root.rotation.y = hasSophie ? 0.16 : 0;
+      }
+      this.primaryRig.coatMat.color.setHex(isStory2 ? 0x1e2430 : 0x262c36);
+      this.primaryRig.tieMat.color.setHex(isStory2 ? 0x1d4ed8 : 0x6b1d28);
       this.primaryRig.hairMat.color.setHex(0x3b3d42);
+      this.primaryRig.trouserMat.color.setHex(0x181c24);
       this.primaryRig.glassesGroup.visible = true;
       this.primaryRig.longHairBack.visible = false;
     } else if (hasMarc) {
       this.primaryRig.root.visible = true;
-      this.primaryRig.root.position.set(0, 0, -0.82);
-      this.primaryRig.root.rotation.y = 0;
-      this.primaryRig.coatMat.color.setHex(0x2c332d);
-      this.primaryRig.tieMat.color.setHex(0x2c332d);
-      this.primaryRig.hairMat.color.setHex(0x3b2a1e);
+      if (location === 'street_car') {
+        this.primaryRig.root.position.set(-0.34, 0, -0.74);
+        this.primaryRig.root.rotation.y = 0.24;
+      } else {
+        this.primaryRig.root.position.set(0, 0, -0.82);
+        this.primaryRig.root.rotation.y = 0;
+      }
+      // Julien Vidal (Story 2 art restorer) vs Marc Delmas (Story 1)
+      this.primaryRig.coatMat.color.setHex(isStory2 ? 0x4b3b2b : 0x2c332d);
+      this.primaryRig.tieMat.color.setHex(isStory2 ? 0x27313d : 0x2c332d);
+      this.primaryRig.hairMat.color.setHex(isStory2 ? 0x231b16 : 0x3b2a1e);
       this.primaryRig.glassesGroup.visible = false;
       this.primaryRig.longHairBack.visible = false;
     } else if (hasAgent) {
@@ -641,12 +739,31 @@ export class InterrogationScene {
       this.primaryRig.root.visible = false;
     }
 
-    // Secondary character (Sophie Laurent in confrontation scenes)
+    // Secondary character: Sophie Laurent (Story 1) vs Claire Beaumont (Story 2)
     this.secondaryRig.root.visible = hasSophie;
+    this.secondaryAnimator.setPoseMode('confrontation_tense');
+    if (isStory2) {
+      this.secondaryRig.coatMat.color.setHex(0x1b3b36); // Emerald gallery blazer
+      this.secondaryRig.tieMat.color.setHex(0xd6cfc2); // Ivory silk scarf
+      this.secondaryRig.hairMat.color.setHex(0x5b2a1f); // Chestnut-auburn
+      this.secondaryRig.glassesGroup.visible = true;
+      this.secondaryRig.longHairBack.visible = true;
+    } else {
+      this.secondaryRig.coatMat.color.setHex(0x3a2433);
+      this.secondaryRig.tieMat.color.setHex(0x7c2d45);
+      this.secondaryRig.hairMat.color.setHex(0x2a1c17);
+      this.secondaryRig.glassesGroup.visible = false;
+      this.secondaryRig.longHairBack.visible = true;
+    }
   }
 
   public syncState(payload: SceneUpdatePayload) {
     const prevSuspicion = this.suspicion;
+    const prevLocation = this.activeLocation;
+    const prevSceneId = this.activeSceneId;
+
+    this.storyId = payload.storyId ?? 'heures_silencieuses';
+    this.activeSceneId = payload.sceneId ?? '';
     this.suspicion = payload.suspicion;
     this.activeLocation = payload.location;
     this.activeSpeaker = payload.activeSpeaker;
@@ -656,6 +773,33 @@ export class InterrogationScene {
     this.hasNotification = payload.hasNotification;
 
     this.configureCharactersAndEnvironment(payload.location, payload.presentCharacters);
+
+    const locationChanged = prevLocation !== payload.location;
+    const sceneChanged = Boolean(payload.sceneId && payload.sceneId !== prevSceneId);
+
+    if (locationChanged || sceneChanged) {
+      // Sweeping cinematic camera arc upon entering a new scene or location
+      const { pos } = this.getPresetVectors();
+      this.camera.position.set(
+        pos.x + (payload.location === 'art_gallery' ? -0.65 : 0.45),
+        pos.y + 0.24,
+        pos.z + 0.55,
+      );
+      this.cameraTransitionActive = true;
+    }
+
+    if (this.isTalking && !this.prevIsTalking && this.primaryRig.root.visible) {
+      if (this.activeSpeaker === 'sophie' && this.secondaryRig.root.visible) {
+        this.secondaryAnimator.triggerReaction('gesture_emphasize');
+      } else if (
+        this.activeSpeaker === 'delcourt' ||
+        this.activeSpeaker === 'marc' ||
+        this.activeSpeaker === 'agent'
+      ) {
+        this.primaryAnimator.triggerReaction('gesture_emphasize');
+      }
+    }
+    this.prevIsTalking = this.isTalking;
 
     this.primaryAnimator.onSuspicionChanged(
       prevSuspicion,
@@ -688,11 +832,26 @@ export class InterrogationScene {
     for (const piece of payload.revealedEvidence) {
       if (!this.evidenceMeshes.has(piece.id)) {
         const prop = createEvidenceProp(piece, this.anisotropy);
+        prop.userData.baseX = piece.tablePosition[0];
+        prop.userData.baseZ = piece.tablePosition[1];
         prop.userData.targetX = piece.tablePosition[0];
         prop.userData.targetZ = piece.tablePosition[1];
         prop.position.z = -0.35;
         this.evidenceGroup.add(prop);
         this.evidenceMeshes.set(piece.id, prop);
+      }
+    }
+
+    // Reposition evidence cleanly onto the plinth in art_gallery or central table elsewhere
+    for (const prop of this.evidenceMeshes.values()) {
+      const bx = (prop.userData.baseX as number) ?? 0;
+      const bz = (prop.userData.baseZ as number) ?? 0.2;
+      if (payload.location === 'art_gallery') {
+        prop.userData.targetX = 0.56 + bx * 0.38;
+        prop.userData.targetZ = 0.18 + (bz - 0.2) * 0.5;
+      } else {
+        prop.userData.targetX = bx;
+        prop.userData.targetZ = bz;
       }
     }
 
@@ -705,56 +864,89 @@ export class InterrogationScene {
       }
     } else if (payload.cameraFocus && payload.cameraFocus !== this.activePreset) {
       this.setCameraPreset(payload.cameraFocus);
+    } else if (locationChanged || sceneChanged) {
+      this.cameraTransitionActive = true;
     }
   }
 
   private getPresetVectors(): { pos: THREE.Vector3; look: THREE.Vector3 } {
-    // On portrait mobile screens, pull back slightly & lower look target Y
-    // so characters & desk appear comfortably in the upper half above the bottom dock.
     const portraitWeight =
       this.viewportAspect < 0.95
         ? THREE.MathUtils.clamp((0.95 - this.viewportAspect) / 0.5, 0, 1)
         : 0;
     const mobileZPad = portraitWeight * 0.34;
     const mobileLookDrop = portraitWeight * 0.24;
+    const isStory2 = this.storyId === 'dernier_vernissage';
 
-    switch (this.activePreset) {
-      case 'secondary':
-        _camPosTarget.set(0.32, 1.44, 1.65 + mobileZPad);
-        _camLookTarget.set(0.58, 1.06 - mobileLookDrop, -0.58);
-        break;
-      case 'table':
-        _camPosTarget.set(0.0, 1.48 + portraitWeight * 0.14, 0.96 + mobileZPad * 0.8);
-        _camLookTarget.set(0.05, TABLE_TOP_Y - mobileLookDrop * 0.7, 0.14);
-        break;
-      case 'overview':
+    if (this.activePreset === 'evidence') {
+      const evX =
+        this.activeLocation === 'art_gallery'
+          ? 0.56 + this.focusedEvidencePos.x * 0.38
+          : this.focusedEvidencePos.x;
+      const evZ =
+        this.activeLocation === 'art_gallery'
+          ? 0.18 + (this.focusedEvidencePos.z - 0.2) * 0.5
+          : this.focusedEvidencePos.z;
+      _camPosTarget.set(
+        evX * 0.65,
+        1.34 + portraitWeight * 0.1,
+        evZ + 0.56 + mobileZPad * 0.55,
+      );
+      _camLookTarget.set(
+        evX,
+        this.focusedEvidencePos.y - mobileLookDrop * 0.5,
+        evZ,
+      );
+      return { pos: _camPosTarget, look: _camLookTarget };
+    }
+
+    if (this.activePreset === 'secondary') {
+      _camPosTarget.set(0.32, 1.44, 1.65 + mobileZPad);
+      _camLookTarget.set(0.58, 1.06 - mobileLookDrop, -0.58);
+      return { pos: _camPosTarget, look: _camLookTarget };
+    }
+
+    if (this.activePreset === 'table') {
+      _camPosTarget.set(0.0, 1.48 + portraitWeight * 0.14, 0.96 + mobileZPad * 0.8);
+      _camLookTarget.set(0.05, TABLE_TOP_Y - mobileLookDrop * 0.7, 0.14);
+      return { pos: _camPosTarget, look: _camLookTarget };
+    }
+
+    if (this.activePreset === 'overview') {
+      if (this.activeLocation === 'art_gallery') {
+        _camPosTarget.set(1.38, 1.88, 2.55 + mobileZPad);
+        _camLookTarget.set(-0.22, 1.18 - mobileLookDrop * 0.8, -0.85);
+      } else if (this.activeLocation === 'gallery_reserve') {
+        _camPosTarget.set(-1.32, 1.72, 2.25 + mobileZPad);
+        _camLookTarget.set(0.08, 1.08 - mobileLookDrop * 0.8, -0.65);
+      } else {
         _camPosTarget.set(1.55, 1.92, 2.25 + mobileZPad);
         _camLookTarget.set(0.0, 0.92 - mobileLookDrop * 0.85, -0.35);
-        break;
-      case 'evidence':
-        _camPosTarget.set(
-          this.focusedEvidencePos.x * 0.65,
-          1.34 + portraitWeight * 0.1,
-          this.focusedEvidencePos.z + 0.56 + mobileZPad * 0.55,
-        );
-        _camLookTarget.set(
-          this.focusedEvidencePos.x,
-          this.focusedEvidencePos.y - mobileLookDrop * 0.5,
-          this.focusedEvidencePos.z,
-        );
-        break;
-      case 'inspector':
-      default: {
-        const focusX = this.secondaryRig.root.visible ? -0.35 : 0;
-        _camPosTarget.set(
-          this.primaryRig.root.visible ? 0.16 : 0.0,
-          1.46,
-          1.86 + mobileZPad,
-        );
-        _camLookTarget.set(focusX, 1.05 - mobileLookDrop, -0.32);
-        break;
       }
+      return { pos: _camPosTarget, look: _camLookTarget };
     }
+
+    // 'inspector' / main location shot tailored per location & story
+    if (this.activeLocation === 'art_gallery') {
+      _camPosTarget.set(0.54, 1.56, 2.38 + mobileZPad);
+      _camLookTarget.set(-0.2, 1.24 - mobileLookDrop, -0.78);
+    } else if (this.activeLocation === 'gallery_reserve') {
+      _camPosTarget.set(-0.62, 1.44, 1.98 + mobileZPad);
+      _camLookTarget.set(-0.04, 1.12 - mobileLookDrop, -0.38);
+    } else if (this.activeLocation === 'street_car') {
+      _camPosTarget.set(0.46, 1.32, 1.56 + mobileZPad);
+      _camLookTarget.set(-0.18, 1.0 - mobileLookDrop, -0.45);
+    } else {
+      const focusX = this.secondaryRig.root.visible ? -0.35 : 0;
+      const camX = this.primaryRig.root.visible
+        ? isStory2 && !this.secondaryRig.root.visible
+          ? -0.26
+          : 0.16
+        : 0.0;
+      _camPosTarget.set(camX, 1.46, 1.86 + mobileZPad);
+      _camLookTarget.set(focusX, 1.05 - mobileLookDrop, -0.32);
+    }
+
     return { pos: _camPosTarget, look: _camLookTarget };
   }
 
@@ -797,6 +989,39 @@ export class InterrogationScene {
     posAttr.needsUpdate = true;
   }
 
+  private updateEnvironmentAnimations(delta: number, elapsed: number) {
+    if (this.activeLocation === 'street_car') {
+      // Rhythmic sweeping windshield wipers + passing streetlamps
+      const sweep = -0.35 + (Math.sin(elapsed * 2.7) * 0.5 + 0.5) * 1.05;
+      this.streetCarRig.wiperLeft.rotation.z = sweep;
+      this.streetCarRig.wiperRight.rotation.z = sweep;
+      this.streetCarRig.wheelGroup.rotation.z = Math.sin(elapsed * 0.55) * 0.06;
+
+      const passZ = ((elapsed * 1.8) % 9) - 6.5;
+      this.streetCarRig.passingLight.position.z = passZ;
+      this.streetCarRig.passingLight.intensity = 1.1 + Math.max(0, Math.cos(passZ * 0.7)) * 1.2;
+    } else if (this.activeLocation === 'art_gallery') {
+      // Dual-pulse police cruiser beacons flashing outside gallery glass doors
+      const pulsePhase = (elapsed * 2.2) % 2;
+      const blueOn = pulsePhase < 0.85 ? Math.abs(Math.sin(pulsePhase * Math.PI * 2.4)) : 0;
+      const redOn = pulsePhase >= 0.9 ? Math.abs(Math.sin((pulsePhase - 0.9) * Math.PI * 2.2)) : 0;
+      this.artGalleryRig.policeBlueLight.intensity = 0.35 + blueOn * 3.4;
+      this.artGalleryRig.policeRedLight.intensity = 0.25 + redOn * 2.6;
+
+      // Gentle draft sway on yellow/black police cordon tape
+      this.artGalleryRig.cordonTape.rotation.x = Math.sin(elapsed * 1.7) * 0.08;
+      this.artGalleryRig.cordonTape.position.z = -0.18 + Math.sin(elapsed * 1.2) * 0.012;
+    } else if (this.activeLocation === 'gallery_reserve') {
+      // Overhead ceiling fan rotation + subtle UV tube ballast shimmer + #03 keypad LED pulse
+      this.galleryReserveRig.ceilingFan.rotation.y += delta * 1.45;
+      const uvFlicker = 1 + Math.sin(elapsed * 19) * 0.03 + Math.sin(elapsed * 3.1) * 0.05;
+      this.galleryReserveRig.uvSpotLight.intensity = 6.8 * uvFlicker;
+      this.galleryReserveRig.uvTubeMat.emissiveIntensity = 2.4 * uvFlicker;
+      this.galleryReserveRig.keypadLedMat.emissiveIntensity =
+        1.0 + (Math.sin(elapsed * 3.4) * 0.5 + 0.5) * 1.4;
+    }
+  }
+
   private tick = () => {
     if (this.disposed) return;
 
@@ -806,13 +1031,13 @@ export class InterrogationScene {
 
     if (this.cameraTransitionActive) {
       const { pos, look } = this.getPresetVectors();
-      this.camera.position.x = THREE.MathUtils.damp(this.camera.position.x, pos.x, 4.8, delta);
-      this.camera.position.y = THREE.MathUtils.damp(this.camera.position.y, pos.y, 4.8, delta);
-      this.camera.position.z = THREE.MathUtils.damp(this.camera.position.z, pos.z, 4.8, delta);
+      this.camera.position.x = THREE.MathUtils.damp(this.camera.position.x, pos.x, 4.4, delta);
+      this.camera.position.y = THREE.MathUtils.damp(this.camera.position.y, pos.y, 4.4, delta);
+      this.camera.position.z = THREE.MathUtils.damp(this.camera.position.z, pos.z, 4.4, delta);
 
-      this.controls.target.x = THREE.MathUtils.damp(this.controls.target.x, look.x, 5.4, delta);
-      this.controls.target.y = THREE.MathUtils.damp(this.controls.target.y, look.y, 5.4, delta);
-      this.controls.target.z = THREE.MathUtils.damp(this.controls.target.z, look.z, 5.4, delta);
+      this.controls.target.x = THREE.MathUtils.damp(this.controls.target.x, look.x, 5.2, delta);
+      this.controls.target.y = THREE.MathUtils.damp(this.controls.target.y, look.y, 5.2, delta);
+      this.controls.target.z = THREE.MathUtils.damp(this.controls.target.z, look.z, 5.2, delta);
 
       if (
         this.camera.position.distanceToSquared(pos) < 0.0004 &&
@@ -827,6 +1052,8 @@ export class InterrogationScene {
         ? this.focusedEvidencePos.x > 0
           ? 0.16
           : -0.16
+        : this.secondaryRig.root.visible && this.activeSpeaker === 'sophie'
+        ? 0.24
         : null;
 
     if (this.primaryRig.root.visible) {
@@ -847,11 +1074,12 @@ export class InterrogationScene {
 
     if (this.secondaryRig.root.visible) {
       const sophieTalking = this.isTalking && this.activeSpeaker === 'sophie';
+      const secondaryLook = this.activeSpeaker === 'delcourt' ? -0.26 : -0.1;
       this.secondaryAnimator.update(
         delta,
         elapsed + 1.1,
         this.suspicion,
-        -0.14,
+        secondaryLook,
         this.activeSpeaker === 'sophie' ? this.activeMood : 'guarded',
         sophieTalking,
       );
@@ -872,6 +1100,7 @@ export class InterrogationScene {
     this.impactJolt = THREE.MathUtils.damp(this.impactJolt, 0, 8.5, delta);
     this.lampRig.spotLight.intensity = 4.9 + tension * 1.6 + this.impactJolt * 2.2;
     this.updateAtmosphere(delta, elapsed);
+    this.updateEnvironmentAnimations(delta, elapsed);
 
     for (const [id, prop] of this.evidenceMeshes.entries()) {
       const tx = (prop.userData.targetX as number) ?? prop.position.x;
@@ -885,17 +1114,19 @@ export class InterrogationScene {
 
     this.controls.update();
 
-    if (this.impactJolt > 0.004) {
-      const jx = Math.sin(elapsed * 58) * 0.018 * this.impactJolt;
-      const jy = Math.cos(elapsed * 47) * 0.014 * this.impactJolt;
-      this.camera.position.x += jx;
-      this.camera.position.y += jy;
-      this.renderer.render(this.scene, this.camera);
-      this.camera.position.x -= jx;
-      this.camera.position.y -= jy;
-    } else {
-      this.renderer.render(this.scene, this.camera);
-    }
+    // Organic handheld breathing micro-drift + impact jolt (non-intrusive, zero GC)
+    const driftX = !this.isSoftwareGl ? Math.sin(elapsed * 0.72) * 0.008 : 0;
+    const driftY = !this.isSoftwareGl ? Math.cos(elapsed * 0.56) * 0.006 : 0;
+    const jx =
+      this.impactJolt > 0.004 ? Math.sin(elapsed * 58) * 0.018 * this.impactJolt : 0;
+    const jy =
+      this.impactJolt > 0.004 ? Math.cos(elapsed * 47) * 0.014 * this.impactJolt : 0;
+
+    this.camera.position.x += driftX + jx;
+    this.camera.position.y += driftY + jy;
+    this.renderer.render(this.scene, this.camera);
+    this.camera.position.x -= driftX + jx;
+    this.camera.position.y -= driftY + jy;
 
     if (this.isSoftwareGl) {
       this.afterDraw(this.tick);

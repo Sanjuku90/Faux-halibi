@@ -1,15 +1,17 @@
 import React, { useEffect, useState } from 'react';
 import { Edit3, Eye, X } from 'lucide-react';
-import { CHARACTER_PROFILES } from '../engine/story/characters';
+import { getStoryCharacters } from '../engine/story/characters';
 import {
   AlibiFact,
   DialogueEntry,
   EvidencePiece,
   PlayerAttitude,
+  StoryId,
   TimelineEvent,
 } from '../engine/types';
 
 interface SuspectNotebookDrawerProps {
+  storyId: StoryId;
   isOpen: boolean;
   onClose: () => void;
   facts: AlibiFact[];
@@ -39,6 +41,7 @@ function getStandingLabel(score: number): { label: string; tone: string } {
 const SLIDE_DURATION_MS = 300;
 
 export const SuspectNotebookDrawer: React.FC<SuspectNotebookDrawerProps> = ({
+  storyId,
   isOpen,
   onClose,
   facts,
@@ -95,11 +98,12 @@ export const SuspectNotebookDrawer: React.FC<SuspectNotebookDrawerProps> = ({
     setEditingFactId(null);
   };
 
+  const storyChars = getStoryCharacters(storyId);
   const castList = [
-    CHARACTER_PROFILES.delcourt,
-    CHARACTER_PROFILES.sophie,
-    CHARACTER_PROFILES.marc,
-    CHARACTER_PROFILES.vasseur,
+    storyChars.delcourt,
+    storyChars.sophie,
+    storyChars.marc,
+    storyChars.vasseur,
   ];
 
   return (

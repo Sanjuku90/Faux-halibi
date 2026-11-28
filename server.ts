@@ -203,6 +203,127 @@ Gabarit :
     }
   });
 
+  // Synthèse vocale (TTS) des répliques des personnages via Gemini TTS
+  const ttsCache = new Map<string, string>();
+  const TTS_VOICE_BY_SPEAKER: Record<
+    string,
+    { voiceName: 'Puck' | 'Charon' | 'Kore' | 'Fenrir' | 'Zephyr'; style: string }
+  > = {
+    delcourt: {
+      voiceName: 'Charon',
+      style: 'Inspecteur de police français, voix grave, calme, posée et incisive.',
+    },
+    sophie: {
+      voiceName: 'Kore',
+      style: 'Femme française élégante et cultivée, voix claire, mesurée et parfois tendue.',
+    },
+    marc: {
+      voiceName: 'Puck',
+      style: 'Homme français trentenaire, voix expressive, vive et légèrement anxieuse.',
+    },
+    agent: {
+      voiceName: 'Fenrir',
+      style: 'Agent de police français, voix sobre, directe et officielle.',
+    },
+    narrator: {
+      voiceName: 'Zephyr',
+      style: 'Narrateur de polar français, voix calme, posée et cinématographique.',
+    },
+    phone: {
+      voiceName: 'Zephyr',
+      style: 'Voix posée et claire en français.',
+    },
+  };
+
+  app.post('/api/ai/tts', async (req, res) => {
+    const ai = getAiClient();
+    if (!ai) {
+      res.status(503).json({
+        error: 'Clé GEMINI_API_KEY absente.',
+        code: 'NO_API_KEY',
+      });
+      return;
+    }
+
+    const { text, speaker, mood } = req.body ?? {};
+    if (!text || typeof text !== 'string') {
+      res.status(400).json({ error: 'Texte à synthétiser manquant.' });
+      return;
+    }
+
+    const cleanText = text.replace(/[«»]/g, '').trim().slice(0, 650);
+    if (!cleanText) {
+      res.status(400).json({ error: 'Texte vide.' });
+      return;
+    }
+
+    const speakerKey = typeof speaker === 'string' ? speaker : 'delcourt';
+    const moodKey = typeof mood === 'string' ? mood : 'neutral';
+    const profile = TTS_VOICE_BY_SPEAKER[speakerKey] ?? TTS_VOICE_BY_SPEAKER.delcourt;
+    const cacheKey = `${speakerKey}:${moodKey}:${cleanText}`;
+
+    const cached = ttsCache.get(cacheKey);
+    if (cached) {
+      res.json({ audioBase64: cached, mimeType: 'audio/wav' });
+      return;
+    }
+
+    const moodHint =
+      moodKey === 'accusatory'
+        ? 'Ton ferme, pressant et accusateur.'
+        : moodKey === 'skeptical'
+        ? 'Ton sceptique et suspicieux.'
+        : moodKey === 'guarded'
+        ? 'Ton sur la défensive et sec.'
+        : moodKey === 'empathetic'
+        ? 'Ton plus bas, confidentiel et attentif.'
+        : 'Ton calme et naturel.';
+
+    try {
+      const response = await ai.models.generateContent({
+        model: 'gemini-3.8-flash-lite-tts',
+        contents: [
+          {
+            role: 'user',
+            parts: [
+              {
+                text: cleanText,
+                speechMetadata: {
+                  style: `${profile.style} ${moodHint}`,
+                },
+              },
+            ],
+          },
+        ],
+        config: {
+          responseModalities: ['AUDIO'],
+          speechConfig: {
+            voiceConfig: {
+              prebuiltVoiceConfig: { voiceName: profile.voiceName },
+            },
+          },
+        },
+      });
+
+      const base64Audio = response.candidates?.[0]?.content?.parts?.[0]?.inlineData?.data;
+      if (!base64Audio) {
+        res.status(502).json({ error: 'Aucune donnée audio renvoyée par Gemini TTS.' });
+        return;
+      }
+
+      if (ttsCache.size >= 40) {
+        const firstKey = ttsCache.keys().next().value;
+        if (firstKey) ttsCache.delete(firstKey);
+      }
+      ttsCache.set(cacheKey, base64Audio);
+
+      res.json({ audioBase64: base64Audio, mimeType: 'audio/wav' });
+    } catch (err) {
+      const message = err instanceof Error ? err.message : 'Erreur Gemini TTS';
+      res.status(502).json({ error: message, code: 'GEMINI_TTS_ERROR' });
+    }
+  });
+
   if (process.env.NODE_ENV !== 'production') {
     const { createServer: createViteServer } = await import('vite');
     const hmrDisabled = process.env.DISABLE_HMR === 'true';

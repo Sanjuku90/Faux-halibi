@@ -11,13 +11,48 @@ import {
   PlayerAttitude,
   PlayerPromptSpec,
   SceneBeat,
+  StoryId,
   StoryLevel,
   StoryScene,
 } from './types';
-import { getStoryLevel, STORY_LEVELS } from './story/chapters';
-import { getEvidenceById, STORY_EVIDENCE } from './story/evidence';
+import {
+  getStoryLevel,
+  getStoryLevels,
+  getStoryMetadata,
+} from './story/chapters';
+import { getStoryCharacters } from './story/characters';
+import { getEvidenceById, getStoryEvidenceList } from './story/evidence';
 
 const SAVE_STORAGE_KEY = 'le_faux_alibi_v3_save';
+const ACTIVE_STORY_KEY = 'le_faux_alibi_active_story';
+
+function getSaveKeyForStory(storyId: StoryId): string {
+  return storyId === 'heures_silencieuses'
+    ? SAVE_STORAGE_KEY
+    : `${SAVE_STORAGE_KEY}_${storyId}`;
+}
+
+export function getSavedActiveStoryId(): StoryId {
+  if (typeof window === 'undefined') return 'heures_silencieuses';
+  try {
+    const val = window.localStorage.getItem(ACTIVE_STORY_KEY);
+    if (val === 'dernier_vernissage' || val === 'heures_silencieuses') {
+      return val;
+    }
+  } catch {
+    // ignore
+  }
+  return 'heures_silencieuses';
+}
+
+export function setSavedActiveStoryId(storyId: StoryId): void {
+  if (typeof window === 'undefined') return;
+  try {
+    window.localStorage.setItem(ACTIVE_STORY_KEY, storyId);
+  } catch {
+    // ignore
+  }
+}
 
 function clamp(val: number, min = 0, max = 100): number {
   return Math.max(min, Math.min(max, Math.round(val)));
@@ -102,7 +137,7 @@ export function resolveBeatPresentation(
 }
 
 export function getActiveLevel(state: GameState): StoryLevel {
-  return getStoryLevel(state.level);
+  return getStoryLevel(state.level, state.storyId);
 }
 
 export function getActiveScene(state: GameState): StoryScene {
@@ -132,23 +167,40 @@ export function saveCampaignState(state: GameState): void {
       isProcessing: false,
       lastSavedAt: Date.now(),
     };
-    window.localStorage.setItem(SAVE_STORAGE_KEY, JSON.stringify(payload));
+    window.localStorage.setItem(getSaveKeyForStory(state.storyId), JSON.stringify(payload));
+    setSavedActiveStoryId(state.storyId);
   } catch {
     // ignore storage errors
   }
 }
 
-export function loadSavedCampaignState(): GameState | null {
+export function loadSavedCampaignState(storyId?: StoryId): GameState | null {
   if (typeof window === 'undefined') return null;
   try {
-    const raw = window.localStorage.getItem(SAVE_STORAGE_KEY);
+    const targetStory = storyId ?? getSavedActiveStoryId();
+    const raw = window.localStorage.getItem(getSaveKeyForStory(targetStory));
     if (!raw) return null;
     const parsed = JSON.parse(raw) as GameState;
     if (!parsed || typeof parsed.level !== 'number' || !Array.isArray(parsed.facts)) {
       return null;
     }
+    const resolvedStory = parsed.storyId ?? targetStory;
+    if (
+      resolvedStory === 'dernier_vernissage' &&
+      parsed.level === 1 &&
+      (parsed.facts.length === 0 || parsed.activeSpeaker === 'phone' || Boolean(parsed.activeNotification))
+    ) {
+      const fresh = createInitialCampaignState(parsed.aiAvailable ?? null, 'dernier_vernissage');
+      const migrated: GameState = {
+        ...fresh,
+        started: Boolean(parsed.started),
+      };
+      saveCampaignState(migrated);
+      return migrated;
+    }
     return {
       ...parsed,
+      storyId: resolvedStory,
       isProcessing: false,
     };
   } catch {
@@ -156,10 +208,10 @@ export function loadSavedCampaignState(): GameState | null {
   }
 }
 
-export function clearCampaignSave(): void {
+export function clearCampaignSave(storyId: StoryId = 'heures_silencieuses'): void {
   if (typeof window === 'undefined') return;
   try {
-    window.localStorage.removeItem(SAVE_STORAGE_KEY);
+    window.localStorage.removeItem(getSaveKeyForStory(storyId));
   } catch {
     // ignore
   }
@@ -171,7 +223,7 @@ function hydrateBeatFields(
   sceneIndex: number,
   beatIndex: number,
 ): GameState {
-  const level = getStoryLevel(levelNumber);
+  const level = getStoryLevel(levelNumber, base.storyId);
   const scene = level.scenes[sceneIndex] ?? level.scenes[0];
   const beat = scene.beats[beatIndex] ?? scene.beats[0];
   const resolved = resolveBeatPresentation(beat, base);
@@ -216,9 +268,14 @@ function hydrateBeatFields(
   };
 }
 
-export function createInitialCampaignState(aiAvailable: boolean | null = null): GameState {
-  const level = getStoryLevel(1);
+export function createInitialCampaignState(
+  aiAvailable: boolean | null = null,
+  storyId: StoryId = 'heures_silencieuses',
+): GameState {
+  const meta = getStoryMetadata(storyId);
+  const level = getStoryLevel(1, storyId);
   const initial: GameState = {
+    storyId,
     started: false,
     chapter: 1,
     level: 1,
@@ -251,9 +308,9 @@ export function createInitialCampaignState(aiAvailable: boolean | null = null): 
       {
         id: 'tl_start',
         level: 1,
-        timeLabel: '23 h 18',
+        timeLabel: meta.openingTimeLabel,
         title: level.title,
-        detail: 'Premier appel de la brigade criminelle à propos d’Alexandre Vasseur.',
+        detail: meta.openingDetail,
       },
     ],
     inspectorNotes: [],
@@ -284,7 +341,7 @@ export function startOrSwitchLevel(
   if (targetLevel > state.unlockedLevel) {
     return state;
   }
-  const level = getStoryLevel(targetLevel);
+  const level = getStoryLevel(targetLevel, state.storyId);
   const nextTimeline = [...state.timelineEvents];
   const levelStartId = `tl_lvl_${targetLevel}`;
   if (!nextTimeline.some((t) => t.id === levelStartId)) {
@@ -569,18 +626,19 @@ export function submitPlayerReply(
   };
 
   // Determine reaction speaker, mood, and text
+  const storyChars = getStoryCharacters(state.storyId);
   const reactionSpeaker: CharacterId =
     matched?.reactionSpeaker ??
     prompt.fallbackReaction.reactionSpeaker ??
     (beat.speaker === 'phone' ? 'delcourt' : beat.speaker);
   const reactionSpeakerLabel =
     reactionSpeaker === 'sophie'
-      ? 'Sophie Laurent'
+      ? storyChars.sophie.name
       : reactionSpeaker === 'marc'
-      ? 'Marc Dumas'
+      ? storyChars.marc.name
       : reactionSpeaker === 'agent'
-      ? 'Agent Moreau'
-      : 'Inspecteur Delcourt';
+      ? storyChars.agent.name
+      : storyChars.delcourt.name;
 
   let reactionText =
     extraction.npcReaction?.trim() ||
@@ -669,26 +727,17 @@ export function submitPlayerReply(
     facts: nextFacts,
     dialogue: nextDialogue,
     inspectorNotes: nextNotes,
-    subStage: 'player_echo',
-    activeSpeaker: 'player',
-    activeSpeakerLabel: 'Toi',
-    activeLineText: playerLine,
-    activeStageDirection:
-      extraction.matchedOptionId === 'silence'
-        ? 'Un silence pesant s’installe.'
-        : extraction.detectedNote,
-    activeMood: 'neutral',
-    pendingReactionBeat: {
-      speaker: reactionSpeaker,
-      speakerLabel: reactionSpeakerLabel,
-      mood: reactionMood,
-      text: reactionText,
-      stageDirection: matched?.triggersSilenceBeat
-        ? 'Un bref silence suit sa remarque.'
-        : undefined,
-      followUp,
-    },
-    queuedFollowUpBeat: null,
+    subStage: 'npc_reacting',
+    activeSpeaker: reactionSpeaker,
+    activeSpeakerLabel: reactionSpeakerLabel,
+    activeMood: reactionMood,
+    activeLineText: reactionText,
+    activeStageDirection: matched?.triggersSilenceBeat
+      ? 'Un bref silence suit sa remarque.'
+      : '',
+    activeCameraFocus: reactionSpeaker === 'sophie' ? 'secondary' : 'inspector',
+    pendingReactionBeat: null,
+    queuedFollowUpBeat: followUp ?? null,
     isProcessing: false,
   };
 
@@ -704,6 +753,35 @@ function computeCampaignVerdict(state: GameState): {
   const score = Math.round(
     state.coherence * 0.45 + state.credibility * 0.35 + (100 - state.pressure) * 0.2,
   );
+
+  if (state.storyId === 'dernier_vernissage') {
+    if (contradictions === 0 && score >= 74 && state.characterStanding.marc >= 10) {
+      return {
+        outcome: 'secret_protege',
+        summary:
+          'Blanchi dans la mort d’Henri Monnier et pacte avec Julien Vidal préservé. Claire Beaumont reste seule mise en cause pour l’intrusion de 23 h 05 dans la réserve.',
+      };
+    }
+    if (contradictions <= 1 && score >= 62) {
+      return {
+        outcome: 'innocence_eclatee',
+        summary:
+          'Tu es officiellement mis hors de cause dans la mort d’Henri Monnier. L’horodatage de 22 h 34 au vestiaire et l’alarme #03 à 23 h 05 confirment ton innocence.',
+      };
+    }
+    if (score >= 44) {
+      return {
+        outcome: 'surveillance_prolongee',
+        summary:
+          'Innocent du geste fatal, mais fragilisé par tes hésitations. Le parquet écarte le volet criminel tout en ouvrant une vérification sur la caisse de châssis.',
+      };
+    }
+    return {
+      outcome: 'alibi_effondre',
+      summary:
+        'Ton alibi a cédé sous les contradictions, même si l’effraction de Claire à 23 h 05 t’évite toute inculpation pour homicide.',
+    };
+  }
 
   if (contradictions === 0 && score >= 74 && state.characterStanding.marc >= 10) {
     return {
@@ -823,18 +901,20 @@ export function advanceNarrativeBeat(state: GameState): GameState {
   }
 
   // 5. Level complete -> unlock next level sequentially (never skip!)
+  const storyLevels = getStoryLevels(state.storyId);
+  const totalLevels = storyLevels.length;
   const completedSet = new Set<LevelNumber>(state.completedLevels);
   completedSet.add(state.level);
 
   const nextUnlocked =
-    state.level < STORY_LEVELS.length && state.level >= state.unlockedLevel
+    state.level < totalLevels && state.level >= state.unlockedLevel
       ? ((state.level + 1) as LevelNumber)
       : state.unlockedLevel;
 
   let campaignOutcome = state.campaignOutcome;
   let campaignVerdictSummary = state.campaignVerdictSummary;
 
-  if (state.level === 15) {
+  if (state.level === totalLevels) {
     const verdict = computeCampaignVerdict(state);
     campaignOutcome = verdict.outcome;
     campaignVerdictSummary = verdict.summary;
@@ -892,9 +972,11 @@ export function correctFactInMemory(
 }
 
 export function getUnlockedEvidenceList(state: GameState) {
-  return STORY_EVIDENCE.filter((e) => state.discoveredEvidenceIds.includes(e.id));
+  return getStoryEvidenceList(state.storyId).filter((e) =>
+    state.discoveredEvidenceIds.includes(e.id),
+  );
 }
 
-export function getCurrentEvidenceById(id: string | undefined) {
-  return id ? getEvidenceById(id) : undefined;
+export function getCurrentEvidenceById(id: string | undefined, storyId?: StoryId) {
+  return id ? getEvidenceById(id, storyId) : undefined;
 }

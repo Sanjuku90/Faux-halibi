@@ -1,7 +1,26 @@
-import { ChapterId, LevelNumber, StoryChapter, StoryLevel } from '../types';
+import {
+  ChapterId,
+  LevelNumber,
+  StoryChapter,
+  StoryId,
+  StoryLevel,
+} from '../types';
 import { CHAPTER_1_LEVELS } from './chapter1';
 import { CHAPTER_2_LEVELS } from './chapter2';
 import { CHAPTER_3_LEVELS } from './chapter3';
+import { STORY_2_CHAPTERS, STORY_2_LEVELS } from './story2';
+
+export interface StoryMetadata {
+  id: StoryId;
+  badge: string;
+  title: string;
+  tagline: string;
+  summary: string;
+  chapters: StoryChapter[];
+  levels: StoryLevel[];
+  openingDetail: string;
+  openingTimeLabel: string;
+}
 
 export const STORY_CHAPTERS: StoryChapter[] = [
   {
@@ -36,10 +55,62 @@ export const STORY_LEVELS: StoryLevel[] = [
   ...CHAPTER_3_LEVELS,
 ];
 
-export function getStoryLevel(levelNumber: LevelNumber): StoryLevel {
-  return STORY_LEVELS.find((l) => l.levelNumber === levelNumber) ?? STORY_LEVELS[0];
+export const STORIES: Record<StoryId, StoryMetadata> = {
+  heures_silencieuses: {
+    id: 'heures_silencieuses',
+    badge: 'Affaire 1 · 15 niveaux',
+    title: 'Les Heures Silencieuses',
+    tagline: 'L’affaire Alexandre Vasseur',
+    summary:
+      'Alexandre Vasseur est retrouvé mort chez lui. Plusieurs proches ont menti sur leurs déplacements — tu es l’un d’eux.',
+    chapters: STORY_CHAPTERS,
+    levels: STORY_LEVELS,
+    openingDetail: 'Premier appel de la brigade criminelle à propos d’Alexandre Vasseur.',
+    openingTimeLabel: '23 h 18',
+  },
+  dernier_vernissage: {
+    id: 'dernier_vernissage',
+    badge: 'Affaire 2 · 9 niveaux',
+    title: 'Le Dernier Vernissage',
+    tagline: 'L’affaire Henri Monnier',
+    summary:
+      'Le galeriste Henri Monnier est retrouvé mort dans sa réserve après un vernissage privé. Une toile a été remplacée par un faux — et tu étais sur la liste VIP.',
+    chapters: STORY_2_CHAPTERS,
+    levels: STORY_2_LEVELS,
+    openingDetail: 'Contrôle sur place à la Galerie Monnier juste après la découverte du corps.',
+    openingTimeLabel: '23 h 45',
+  },
+};
+
+export const STORY_LIST: StoryMetadata[] = [
+  STORIES.heures_silencieuses,
+  STORIES.dernier_vernissage,
+];
+
+export function getStoryMetadata(storyId: StoryId = 'heures_silencieuses'): StoryMetadata {
+  return STORIES[storyId] ?? STORIES.heures_silencieuses;
 }
 
-export function getStoryChapter(chapterId: ChapterId): StoryChapter {
-  return STORY_CHAPTERS.find((c) => c.id === chapterId) ?? STORY_CHAPTERS[0];
+export function getStoryLevels(storyId: StoryId = 'heures_silencieuses'): StoryLevel[] {
+  return getStoryMetadata(storyId).levels;
+}
+
+export function getStoryChapters(storyId: StoryId = 'heures_silencieuses'): StoryChapter[] {
+  return getStoryMetadata(storyId).chapters;
+}
+
+export function getStoryLevel(
+  levelNumber: LevelNumber,
+  storyId: StoryId = 'heures_silencieuses',
+): StoryLevel {
+  const levels = getStoryLevels(storyId);
+  return levels.find((l) => l.levelNumber === levelNumber) ?? levels[0];
+}
+
+export function getStoryChapter(
+  chapterId: ChapterId,
+  storyId: StoryId = 'heures_silencieuses',
+): StoryChapter {
+  const chapters = getStoryChapters(storyId);
+  return chapters.find((c) => c.id === chapterId) ?? chapters[0];
 }

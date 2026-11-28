@@ -5,6 +5,7 @@ type DoorStyle = 'heavy_metal' | 'wooden' | 'car_door';
 
 class ProceduralAudio {
   private ctx: AudioContext | null = null;
+  private masterGain: GainNode | null = null;
   private enabled = true;
   private userMuted = false;
   private currentLocation: SceneLocation = 'apartment';
@@ -22,7 +23,9 @@ class ProceduralAudio {
     if (this.userMuted) return;
     this.enabled = true;
     this.ensureContext();
-    this.startAmbienceForLocation(this.currentLocation);
+    if (!this.humOsc && !this.rainNode) {
+      this.startAmbienceForLocation(this.currentLocation);
+    }
   }
 
   public toggle(): boolean {
@@ -41,9 +44,17 @@ class ProceduralAudio {
 
   public setLocationAmbience(location: SceneLocation) {
     this.currentLocation = location;
-    if (!this.isEnabled() || !this.ctx) return;
+    if (!this.isEnabled()) return;
+    this.ensureContext();
+    if (!this.ctx) return;
     this.startAmbienceForLocation(location);
   }
+
+  private getOutputNode(): AudioNode | null {
+    return this.masterGain ?? this.ctx?.destination ?? null;
+  }
+
+  private unlockedBufferPlayed = false;
 
   private ensureContext() {
     if (!this.ctx && typeof window !== 'undefined') {
@@ -52,10 +63,36 @@ class ProceduralAudio {
         (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
       if (AudioCtx) {
         this.ctx = new AudioCtx();
+        const compressor = this.ctx.createDynamicsCompressor();
+        compressor.threshold.value = -16;
+        compressor.knee.value = 18;
+        compressor.ratio.value = 4;
+        compressor.attack.value = 0.005;
+        compressor.release.value = 0.15;
+
+        const master = this.ctx.createGain();
+        master.gain.value = 0.9;
+        master.connect(compressor);
+        compressor.connect(this.ctx.destination);
+        this.masterGain = master;
       }
     }
-    if (this.ctx && this.ctx.state === 'suspended') {
-      void this.ctx.resume();
+    if (this.ctx) {
+      if (this.ctx.state === 'suspended') {
+        void this.ctx.resume();
+      }
+      if (!this.unlockedBufferPlayed) {
+        try {
+          const silent = this.ctx.createBuffer(1, 1, 22050);
+          const src = this.ctx.createBufferSource();
+          src.buffer = silent;
+          src.connect(this.ctx.destination);
+          src.start(0);
+          this.unlockedBufferPlayed = true;
+        } catch {
+          // ignore
+        }
+      }
     }
   }
 
@@ -78,16 +115,29 @@ class ProceduralAudio {
       location === 'interrogation_room' ||
       location === 'confrontation_room' ||
       location === 'police_lobby';
-    const isRainy = location === 'street_car' || location === 'apartment';
+    const isRainy =
+      location === 'street_car' || location === 'apartment' || location === 'art_gallery';
+    const isReserveHum = location === 'gallery_reserve';
 
-    if (isPolice) {
+    const out = this.getOutputNode();
+    if (!out) return;
+
+    if (isPolice || isReserveHum) {
       const osc = this.ctx.createOscillator();
+      const filter = this.ctx.createBiquadFilter();
       const gain = this.ctx.createGain();
-      osc.type = 'sine';
-      osc.frequency.value = location === 'police_lobby' ? 62 : 58;
-      gain.gain.value = location === 'confrontation_room' ? 0.015 : 0.011;
-      osc.connect(gain);
-      gain.connect(this.ctx.destination);
+      osc.type = isReserveHum ? 'triangle' : 'sine';
+      osc.frequency.value = isReserveHum ? 96 : location === 'police_lobby' ? 62 : 58;
+      filter.type = 'lowpass';
+      filter.frequency.value = 260;
+      gain.gain.value = isReserveHum
+        ? 0.028
+        : location === 'confrontation_room'
+        ? 0.036
+        : 0.028;
+      osc.connect(filter);
+      filter.connect(gain);
+      gain.connect(out);
       osc.start();
       this.humOsc = osc;
       this.humGain = gain;
@@ -102,15 +152,17 @@ class ProceduralAudio {
 
       const filter = this.ctx.createBiquadFilter();
       filter.type = 'bandpass';
-      filter.frequency.value = location === 'street_car' ? 950 : 620;
-      filter.Q.value = 0.7;
+      filter.frequency.value =
+        location === 'street_car' ? 920 : location === 'art_gallery' ? 520 : 640;
+      filter.Q.value = 0.65;
 
       const gain = this.ctx.createGain();
-      gain.gain.value = location === 'street_car' ? 0.014 : 0.007;
+      gain.gain.value =
+        location === 'street_car' ? 0.065 : location === 'art_gallery' ? 0.032 : 0.04;
 
       src.connect(filter);
       filter.connect(gain);
-      gain.connect(this.ctx.destination);
+      gain.connect(out);
       src.start();
       this.rainNode = src;
       this.rainGain = gain;
@@ -147,7 +199,8 @@ class ProceduralAudio {
   }
 
   private scheduleFootstep(offsetSec: number, surface: FootstepSurface, volume = 0.08) {
-    if (!this.ctx) return;
+    const out = this.getOutputNode();
+    if (!this.ctx || !out) return;
     const t = this.ctx.currentTime + offsetSec;
 
     // Heel thud
@@ -164,7 +217,7 @@ class ProceduralAudio {
     oscGain.gain.exponentialRampToValueAtTime(0.0005, t + (surface === 'tile' ? 0.14 : 0.095));
 
     osc.connect(oscGain);
-    oscGain.connect(this.ctx.destination);
+    oscGain.connect(out);
     osc.start(t);
     osc.stop(t + 0.16);
 
@@ -185,14 +238,15 @@ class ProceduralAudio {
 
       noise.connect(filter);
       filter.connect(nGain);
-      nGain.connect(this.ctx.destination);
+      nGain.connect(out);
       noise.start(t);
       noise.stop(t + 0.09);
     }
   }
 
   private scheduleDoor(offsetSec: number, style: DoorStyle) {
-    if (!this.ctx) return;
+    const out = this.getOutputNode();
+    if (!this.ctx || !out) return;
     const t = this.ctx.currentTime + offsetSec;
 
     if (style === 'heavy_metal') {
@@ -202,10 +256,10 @@ class ProceduralAudio {
       latchOsc.type = 'triangle';
       latchOsc.frequency.setValueAtTime(1650, t);
       latchOsc.frequency.exponentialRampToValueAtTime(520, t + 0.035);
-      latchGain.gain.setValueAtTime(0.05, t);
+      latchGain.gain.setValueAtTime(0.08, t);
       latchGain.gain.exponentialRampToValueAtTime(0.0008, t + 0.04);
       latchOsc.connect(latchGain);
-      latchGain.connect(this.ctx.destination);
+      latchGain.connect(out);
       latchOsc.start(t);
       latchOsc.stop(t + 0.045);
 
@@ -216,10 +270,10 @@ class ProceduralAudio {
       thudOsc.type = 'sine';
       thudOsc.frequency.setValueAtTime(98, thudT);
       thudOsc.frequency.exponentialRampToValueAtTime(34, thudT + 0.18);
-      thudGain.gain.setValueAtTime(0.14, thudT);
+      thudGain.gain.setValueAtTime(0.18, thudT);
       thudGain.gain.exponentialRampToValueAtTime(0.0008, thudT + 0.22);
       thudOsc.connect(thudGain);
-      thudGain.connect(this.ctx.destination);
+      thudGain.connect(out);
       thudOsc.start(thudT);
       thudOsc.stop(thudT + 0.24);
     } else if (style === 'car_door') {
@@ -229,10 +283,10 @@ class ProceduralAudio {
       thudOsc.type = 'sine';
       thudOsc.frequency.setValueAtTime(118, t);
       thudOsc.frequency.exponentialRampToValueAtTime(42, t + 0.14);
-      thudGain.gain.setValueAtTime(0.15, t);
+      thudGain.gain.setValueAtTime(0.18, t);
       thudGain.gain.exponentialRampToValueAtTime(0.0008, t + 0.16);
       thudOsc.connect(thudGain);
-      thudGain.connect(this.ctx.destination);
+      thudGain.connect(out);
       thudOsc.start(t);
       thudOsc.stop(t + 0.17);
 
@@ -242,10 +296,10 @@ class ProceduralAudio {
       const chimeGain = this.ctx.createGain();
       chime.type = 'sine';
       chime.frequency.setValueAtTime(880, chimeT);
-      chimeGain.gain.setValueAtTime(0.024, chimeT);
+      chimeGain.gain.setValueAtTime(0.04, chimeT);
       chimeGain.gain.exponentialRampToValueAtTime(0.0005, chimeT + 0.32);
       chime.connect(chimeGain);
-      chimeGain.connect(this.ctx.destination);
+      chimeGain.connect(out);
       chime.start(chimeT);
       chime.stop(chimeT + 0.34);
     } else {
@@ -260,11 +314,11 @@ class ProceduralAudio {
       filter.frequency.value = 540;
       filter.Q.value = 4.5;
       cGain.gain.setValueAtTime(0.0005, t);
-      cGain.gain.linearRampToValueAtTime(0.025, t + 0.06);
+      cGain.gain.linearRampToValueAtTime(0.04, t + 0.06);
       cGain.gain.exponentialRampToValueAtTime(0.0005, t + 0.25);
       creak.connect(filter);
       filter.connect(cGain);
-      cGain.connect(this.ctx.destination);
+      cGain.connect(out);
       creak.start(t);
       creak.stop(t + 0.26);
 
@@ -274,17 +328,18 @@ class ProceduralAudio {
       latch.type = 'triangle';
       latch.frequency.setValueAtTime(150, latchT);
       latch.frequency.exponentialRampToValueAtTime(52, latchT + 0.08);
-      lGain.gain.setValueAtTime(0.09, latchT);
+      lGain.gain.setValueAtTime(0.12, latchT);
       lGain.gain.exponentialRampToValueAtTime(0.0008, latchT + 0.09);
       latch.connect(lGain);
-      lGain.connect(this.ctx.destination);
+      lGain.connect(out);
       latch.start(latchT);
       latch.stop(latchT + 0.1);
     }
   }
 
   private scheduleMicCrackle(offsetSec: number, withRadioSquelch = false) {
-    if (!this.ctx) return;
+    const out = this.getOutputNode();
+    if (!this.ctx || !out) return;
     const t = this.ctx.currentTime + offsetSec;
 
     // Mechanical mic switch pop
@@ -293,10 +348,10 @@ class ProceduralAudio {
     pop.type = 'sine';
     pop.frequency.setValueAtTime(160, t);
     pop.frequency.exponentialRampToValueAtTime(48, t + 0.045);
-    popGain.gain.setValueAtTime(0.09, t);
+    popGain.gain.setValueAtTime(0.11, t);
     popGain.gain.exponentialRampToValueAtTime(0.0008, t + 0.055);
     pop.connect(popGain);
-    popGain.connect(this.ctx.destination);
+    popGain.connect(out);
     pop.start(t);
     pop.stop(t + 0.06);
 
@@ -318,12 +373,12 @@ class ProceduralAudio {
       bandpass.Q.value = 1.6;
 
       const sGain = this.ctx.createGain();
-      sGain.gain.setValueAtTime(0.055, t + 0.015);
+      sGain.gain.setValueAtTime(0.07, t + 0.015);
       sGain.gain.exponentialRampToValueAtTime(0.0006, t + 0.28);
 
       src.connect(bandpass);
       bandpass.connect(sGain);
-      sGain.connect(this.ctx.destination);
+      sGain.connect(out);
       src.start(t + 0.015);
       src.stop(t + 0.29);
     }
@@ -360,6 +415,17 @@ class ProceduralAudio {
         this.scheduleFootstep(0.42, 'wet', 0.065);
         this.scheduleDoor(0.78, 'car_door');
         break;
+      case 'art_gallery':
+        this.scheduleFootstep(0.06, 'wood', 0.07);
+        this.scheduleFootstep(0.38, 'wood', 0.062);
+        this.scheduleFootstep(0.7, 'wood', 0.055);
+        this.scheduleMicCrackle(1.02, true);
+        break;
+      case 'gallery_reserve':
+        this.scheduleFootstep(0.05, 'tile', 0.072);
+        this.scheduleFootstep(0.4, 'tile', 0.065);
+        this.scheduleDoor(0.72, 'heavy_metal');
+        break;
       case 'vasseur_apartment':
         this.scheduleFootstep(0.08, 'wood', 0.07);
         this.scheduleFootstep(0.54, 'wood', 0.065);
@@ -377,37 +443,39 @@ class ProceduralAudio {
   public playTapeClick() {
     if (!this.isEnabled()) return;
     this.ensureContext();
-    if (!this.ctx) return;
+    const out = this.getOutputNode();
+    if (!this.ctx || !out) return;
 
     const now = this.ctx.currentTime;
     const osc = this.ctx.createOscillator();
     const gain = this.ctx.createGain();
     osc.type = 'triangle';
-    osc.frequency.setValueAtTime(220, now);
-    osc.frequency.exponentialRampToValueAtTime(75, now + 0.045);
-    gain.gain.setValueAtTime(0.065, now);
-    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.05);
+    osc.frequency.setValueAtTime(240, now);
+    osc.frequency.exponentialRampToValueAtTime(80, now + 0.05);
+    gain.gain.setValueAtTime(0.16, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.055);
     osc.connect(gain);
-    gain.connect(this.ctx.destination);
+    gain.connect(out);
     osc.start(now);
-    osc.stop(now + 0.055);
+    osc.stop(now + 0.06);
   }
 
   public playEvidenceSlap() {
     if (!this.isEnabled()) return;
     this.ensureContext();
-    if (!this.ctx) return;
+    const out = this.getOutputNode();
+    if (!this.ctx || !out) return;
 
     const now = this.ctx.currentTime;
     const osc = this.ctx.createOscillator();
     const gain = this.ctx.createGain();
     osc.type = 'sine';
-    osc.frequency.setValueAtTime(140, now);
-    osc.frequency.exponentialRampToValueAtTime(42, now + 0.14);
-    gain.gain.setValueAtTime(0.11, now);
+    osc.frequency.setValueAtTime(150, now);
+    osc.frequency.exponentialRampToValueAtTime(44, now + 0.14);
+    gain.gain.setValueAtTime(0.26, now);
     gain.gain.exponentialRampToValueAtTime(0.001, now + 0.16);
     osc.connect(gain);
-    gain.connect(this.ctx.destination);
+    gain.connect(out);
     osc.start(now);
     osc.stop(now + 0.17);
   }
@@ -415,26 +483,28 @@ class ProceduralAudio {
   public playContradictionSting() {
     if (!this.isEnabled()) return;
     this.ensureContext();
-    if (!this.ctx) return;
+    const out = this.getOutputNode();
+    if (!this.ctx || !out) return;
 
     const now = this.ctx.currentTime;
     [110, 116.5].forEach((freq) => {
-      if (!this.ctx) return;
+      if (!this.ctx || !out) return;
       const osc = this.ctx.createOscillator();
       const gain = this.ctx.createGain();
       osc.type = 'sawtooth';
       osc.frequency.setValueAtTime(freq, now);
-      gain.gain.setValueAtTime(0.032, now);
-      gain.gain.exponentialRampToValueAtTime(0.0008, now + 0.55);
+      gain.gain.setValueAtTime(0.09, now);
+      gain.gain.exponentialRampToValueAtTime(0.0008, now + 0.6);
       osc.connect(gain);
-      gain.connect(this.ctx.destination);
+      gain.connect(out);
       osc.start(now);
-      osc.stop(now + 0.58);
+      osc.stop(now + 0.62);
     });
   }
 
   public dispose() {
     this.stopAmbience();
+    this.masterGain = null;
     if (this.ctx) {
       void this.ctx.close();
       this.ctx = null;

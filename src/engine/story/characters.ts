@@ -1,4 +1,5 @@
-import { CharacterProfile } from '../types';
+import { CharacterProfile, StoryId } from '../types';
+import { STORY_2_CHARACTERS } from './story2';
 
 export const CHARACTER_PROFILES: Record<CharacterProfile['id'], CharacterProfile> = {
   delcourt: {
@@ -116,3 +117,9 @@ export const CHARACTER_PROFILES: Record<CharacterProfile['id'], CharacterProfile
     revealThreshold: 'Transmet simplement les consignes d’attente et confirme le passage de Sophie.',
   },
 };
+
+export function getStoryCharacters(
+  storyId: StoryId = 'heures_silencieuses',
+): Record<CharacterProfile['id'], CharacterProfile> {
+  return storyId === 'dernier_vernissage' ? STORY_2_CHARACTERS : CHARACTER_PROFILES;
+}

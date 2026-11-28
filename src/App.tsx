@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowRight,
+  AudioLines,
   BookOpen,
   Camera,
   CheckCircle2,
@@ -30,11 +31,17 @@ import {
   inspectDiscoveryClue,
   loadSavedCampaignState,
   saveCampaignState,
+  setSavedActiveStoryId,
   startOrSwitchLevel,
   submitPlayerReply,
 } from './engine/narrativeEngine';
-import { CHARACTER_PROFILES } from './engine/story/characters';
-import { getStoryLevel } from './engine/story/chapters';
+import { getStoryCharacters } from './engine/story/characters';
+import {
+  getStoryLevel,
+  getStoryLevels,
+  getStoryMetadata,
+  STORY_LIST,
+} from './engine/story/chapters';
 import {
   AnswerSuggestion,
   CameraPreset,
@@ -42,9 +49,11 @@ import {
   GameState,
   LevelNumber,
   PendingExtraction,
+  StoryId,
 } from './engine/types';
 import { InterrogationScene } from './scene/InterrogationScene';
 import { proceduralAudio } from './scene/ProceduralAudio';
+import { voiceDialoguePlayer } from './scene/VoiceDialoguePlayer';
 
 interface NarrativeTransitionState {
   phase: 'fading_out' | 'holding' | 'fading_in';
@@ -77,6 +86,8 @@ export default function App() {
   const [notebookOpen, setNotebookOpen] = useState(false);
   const [chapterMapOpen, setChapterMapOpen] = useState(false);
   const [audioEnabled, setAudioEnabled] = useState(() => proceduralAudio.isEnabled());
+  const [voiceEnabled, setVoiceEnabled] = useState(() => voiceDialoguePlayer.isEnabled());
+  const [isVoiceSpeaking, setIsVoiceSpeaking] = useState(false);
   const [cameraPreset, setCameraPreset] = useState<CameraPreset>('inspector');
   const [focusedEvidenceId, setFocusedEvidenceId] = useState<string | null>(null);
   const [selectedEvidenceOverlay, setSelectedEvidenceOverlay] = useState<EvidencePiece | null>(null);
@@ -98,6 +109,7 @@ export default function App() {
 
   const triggerContradictionImpact = useCallback(() => {
     proceduralAudio.unlockIfEnabled();
+    voiceDialoguePlayer.unlock();
     proceduralAudio.playContradictionSting();
     proceduralAudio.playEvidenceSlap();
     sceneRef.current?.triggerImpactJolt(1.0);
@@ -131,15 +143,15 @@ export default function App() {
       const t1 = window.setTimeout(() => {
         onMidpoint();
         setTransition({ phase: 'holding', title, subtitle });
-      }, 420);
+      }, 260);
 
       const t2 = window.setTimeout(() => {
         setTransition((prev) => (prev ? { ...prev, phase: 'fading_in' } : null));
-      }, 1450);
+      }, 720);
 
       const t3 = window.setTimeout(() => {
         setTransition(null);
-      }, 1900);
+      }, 1050);
 
       transitionTimersRef.current = [t1, t2, t3];
     },
@@ -168,6 +180,8 @@ export default function App() {
       });
   }, []);
 
+  const activeStoryMeta = useMemo(() => getStoryMetadata(state.storyId), [state.storyId]);
+  const totalLevels = useMemo(() => getStoryLevels(state.storyId).length, [state.storyId]);
   const activeLevel = useMemo(() => getActiveLevel(state), [state]);
   const activeScene = useMemo(() => getActiveScene(state), [state]);
   const activeBeat = useMemo(() => getActiveBeat(state), [state]);
@@ -192,10 +206,21 @@ export default function App() {
     });
 
     sceneRef.current = sceneController;
+
+    const unlockAudioOnGesture = () => {
+      proceduralAudio.unlockIfEnabled();
+      voiceDialoguePlayer.unlock();
+    };
+    window.addEventListener('pointerdown', unlockAudioOnGesture, { passive: true });
+    window.addEventListener('keydown', unlockAudioOnGesture, { passive: true });
+
     return () => {
+      window.removeEventListener('pointerdown', unlockAudioOnGesture);
+      window.removeEventListener('keydown', unlockAudioOnGesture);
       sceneController.dispose();
       sceneRef.current = null;
       proceduralAudio.dispose();
+      voiceDialoguePlayer.dispose();
     };
   }, []);
 
@@ -220,9 +245,9 @@ export default function App() {
           window.clearInterval(interval);
           return prev;
         }
-        return prev + 2;
+        return prev + 4;
       });
-    }, 20);
+    }, 16);
 
     return () => window.clearInterval(interval);
   }, [fullLine, state.started, state.subStage, state.sceneIndex, state.beatIndex, transition]);
@@ -232,19 +257,59 @@ export default function App() {
       ? fullLine
       : fullLine.slice(0, typedChars);
 
+  // Spoken dialogue playback synced with character lip-sync
+  useEffect(() => {
+    if (
+      !state.started ||
+      state.subStage === 'level_complete' ||
+      Boolean(transition) ||
+      !voiceEnabled ||
+      !fullLine ||
+      state.activeSpeaker === 'player'
+    ) {
+      voiceDialoguePlayer.stop();
+      setIsVoiceSpeaking(false);
+      return;
+    }
+
+    void voiceDialoguePlayer.speak({
+      text: fullLine,
+      speaker: state.activeSpeaker,
+      mood: state.activeMood,
+      aiAvailable: Boolean(state.aiAvailable),
+      onSpeakingChange: setIsVoiceSpeaking,
+    });
+  }, [
+    state.started,
+    state.subStage,
+    state.sceneIndex,
+    state.beatIndex,
+    state.activeSpeaker,
+    state.activeMood,
+    state.aiAvailable,
+    fullLine,
+    voiceEnabled,
+    transition,
+  ]);
+
   // Sync 3D Scene state
   useEffect(() => {
     const controller = sceneRef.current;
     if (!controller) return;
 
     controller.syncState({
+      storyId: state.storyId,
+      sceneId: activeScene.id,
       suspicion: state.suspicion,
       level: state.level,
       location: activeScene.location,
       presentCharacters: activeScene.presentCharacters,
       activeSpeaker: state.activeSpeaker,
       activeMood: state.activeMood,
-      isTalking: isTyping && state.activeSpeaker !== 'player' && state.activeSpeaker !== 'narrator',
+      isTalking:
+        (isTyping || isVoiceSpeaking) &&
+        state.activeSpeaker !== 'player' &&
+        state.activeSpeaker !== 'narrator',
       isRecording:
         activeScene.location === 'interrogation_room' ||
         activeScene.location === 'confrontation_room',
@@ -254,6 +319,7 @@ export default function App() {
       cameraFocus: state.activeCameraFocus,
     });
   }, [
+    state.storyId,
     state.suspicion,
     state.level,
     state.activeSpeaker,
@@ -264,6 +330,7 @@ export default function App() {
     unlockedEvidence,
     focusedEvidenceId,
     isTyping,
+    isVoiceSpeaking,
   ]);
 
   // Sync subtle ambient audio with active scene location
@@ -301,8 +368,42 @@ export default function App() {
     return () => window.clearInterval(id);
   }, [state.started, state.subStage, state.sceneIndex, state.beatIndex, activePrompt?.timerSeconds, state.isProcessing, transition]);
 
+  const handleSelectStory = (targetStoryId: StoryId, autoStart = false) => {
+    setSavedActiveStoryId(targetStoryId);
+    setFocusedEvidenceId(null);
+    setSelectedEvidenceOverlay(null);
+    setFreeInput('');
+    const saved = loadSavedCampaignState(targetStoryId);
+    const nextBase = saved ?? createInitialCampaignState(state.aiAvailable, targetStoryId);
+    const nextWithAi: GameState = {
+      ...nextBase,
+      aiAvailable: state.aiAvailable,
+    };
+
+    if (!autoStart) {
+      setState(nextWithAi);
+      return;
+    }
+
+    const lvl = getStoryLevel(nextWithAi.level, targetStoryId);
+    const firstScene = lvl.scenes[nextWithAi.sceneIndex] ?? lvl.scenes[0];
+    proceduralAudio.unlockIfEnabled();
+    voiceDialoguePlayer.unlock();
+    proceduralAudio.playTransitionSfx(firstScene?.location ?? 'apartment');
+    runFadeTransition(
+      firstScene?.transitionTitle ?? lvl.chapterTitle,
+      firstScene?.transitionSubtitle ?? lvl.locationSummary,
+      () => {
+        const startedState: GameState = { ...nextWithAi, started: true };
+        saveCampaignState(startedState);
+        setState(startedState);
+      },
+    );
+  };
+
   const handleBeginOrResumeStory = () => {
     proceduralAudio.unlockIfEnabled();
+    voiceDialoguePlayer.unlock();
     proceduralAudio.playTapeClick();
     if (state.dialogue.length > 0 && state.level >= 1) {
       proceduralAudio.playTransitionSfx(activeScene.location);
@@ -316,16 +417,62 @@ export default function App() {
       return;
     }
 
-    proceduralAudio.playTransitionSfx('apartment');
-    runFadeTransition('Chapitre 1 · La convocation', '23 h 18 — Chez toi', () => {
-      setState((prev) => startOrSwitchLevel(prev, 1));
-    });
+    const firstLevel = getStoryLevel(1, state.storyId);
+    const firstScene = firstLevel.scenes[0];
+    proceduralAudio.playTransitionSfx(firstScene?.location ?? 'apartment');
+    runFadeTransition(
+      firstScene?.transitionTitle ?? firstLevel.chapterTitle,
+      firstScene?.transitionSubtitle ?? firstLevel.locationSummary,
+      () => {
+        setState((prev) => startOrSwitchLevel(prev, 1));
+      },
+    );
   };
 
   const handleToggleAudio = () => {
     const on = proceduralAudio.toggle();
     setAudioEnabled(on);
-    if (on) proceduralAudio.playTapeClick();
+    if (!on) {
+      voiceDialoguePlayer.stop();
+      setIsVoiceSpeaking(false);
+    } else {
+      voiceDialoguePlayer.unlock();
+      proceduralAudio.playTapeClick();
+    }
+  };
+
+  const handleToggleVoice = () => {
+    voiceDialoguePlayer.unlock();
+    const next = voiceDialoguePlayer.toggle();
+    setVoiceEnabled(next);
+    if (!next) {
+      setIsVoiceSpeaking(false);
+    } else if (state.started && state.subStage !== 'level_complete' && fullLine) {
+      void voiceDialoguePlayer.speak({
+        text: fullLine,
+        speaker: state.activeSpeaker,
+        mood: state.activeMood,
+        aiAvailable: Boolean(state.aiAvailable),
+        onSpeakingChange: setIsVoiceSpeaking,
+      });
+    }
+  };
+
+  const handleReplayVoice = () => {
+    if (!fullLine || state.activeSpeaker === 'player') return;
+    proceduralAudio.unlockIfEnabled();
+    voiceDialoguePlayer.unlock();
+    if (!voiceEnabled) {
+      voiceDialoguePlayer.setEnabled(true);
+      setVoiceEnabled(true);
+    }
+    void voiceDialoguePlayer.speak({
+      text: fullLine,
+      speaker: state.activeSpeaker,
+      mood: state.activeMood,
+      aiAvailable: Boolean(state.aiAvailable),
+      onSpeakingChange: setIsVoiceSpeaking,
+    });
   };
 
   const handleCycleCamera = () => {
@@ -357,6 +504,7 @@ export default function App() {
     }
 
     proceduralAudio.unlockIfEnabled();
+    voiceDialoguePlayer.unlock();
     proceduralAudio.playTapeClick();
     const prevSceneIndex = state.sceneIndex;
     const prevLevel = state.level;
@@ -397,6 +545,8 @@ export default function App() {
 
   const handleSubmitSuggestion = (suggestion: AnswerSuggestion) => {
     if (!activePrompt || state.isProcessing) return;
+    proceduralAudio.unlockIfEnabled();
+    voiceDialoguePlayer.unlock();
     proceduralAudio.playTapeClick();
     const extraction: PendingExtraction = {
       fieldKey: activePrompt.fieldKey,
@@ -425,6 +575,8 @@ export default function App() {
 
   const handleSubmitSilence = () => {
     if (!activePrompt || state.isProcessing) return;
+    proceduralAudio.unlockIfEnabled();
+    voiceDialoguePlayer.unlock();
     proceduralAudio.playTapeClick();
     const extraction = extractNarrativeReplyLocally(activePrompt, 'silence');
     const next = submitPlayerReply(state, extraction);
@@ -437,6 +589,8 @@ export default function App() {
     if (!activePrompt || !freeInput.trim() || state.isProcessing) return;
 
     const raw = freeInput.trim();
+    proceduralAudio.unlockIfEnabled();
+    voiceDialoguePlayer.unlock();
     proceduralAudio.playTapeClick();
     setState((prev) => ({ ...prev, isProcessing: true }));
 
@@ -450,7 +604,8 @@ export default function App() {
           state.activeSpeaker === 'agent'
             ? state.activeSpeaker
             : 'delcourt';
-        const profile = CHARACTER_PROFILES[speakerId];
+        const storyChars = getStoryCharacters(state.storyId);
+        const profile = storyChars[speakerId];
         const dossierSummary = `${profile.personality} Sait : ${profile.knows.join('; ')}. Ignore : ${profile.ignores.join('; ')}. Style : ${profile.speakingStyle}`;
 
         const resp = await fetch('/api/ai/extract', {
@@ -526,12 +681,13 @@ export default function App() {
   }, [secondsLeft, state.subStage, activePrompt]);
 
   const handleLaunchLevel = (targetLevel: LevelNumber) => {
-    const lvl = getStoryLevel(targetLevel);
+    const lvl = getStoryLevel(targetLevel, state.storyId);
     const firstScene = lvl.scenes[0];
     setFocusedEvidenceId(null);
     setSelectedEvidenceOverlay(null);
     setFreeInput('');
     proceduralAudio.unlockIfEnabled();
+    voiceDialoguePlayer.unlock();
     proceduralAudio.playTransitionSfx(firstScene?.location ?? 'interrogation_room');
     runFadeTransition(
       firstScene?.transitionTitle ?? `Niveau ${lvl.levelNumber} · ${lvl.title}`,
@@ -543,11 +699,11 @@ export default function App() {
   };
 
   const handleResetCampaign = () => {
-    clearCampaignSave();
+    clearCampaignSave(state.storyId);
     setFocusedEvidenceId(null);
     setSelectedEvidenceOverlay(null);
     setFreeInput('');
-    const fresh = createInitialCampaignState(state.aiAvailable);
+    const fresh = createInitialCampaignState(state.aiAvailable, state.storyId);
     setState(fresh);
   };
 
@@ -577,8 +733,13 @@ export default function App() {
 
   const cluesForBeat = activeBeat.discoveryClues ?? [];
   const nextLevelObj =
-    state.level < 15 ? getStoryLevel((state.level + 1) as LevelNumber) : null;
-  const activeEvidenceCitation = getCurrentEvidenceById(activePrompt?.citesEvidenceId);
+    state.level < totalLevels
+      ? getStoryLevel((state.level + 1) as LevelNumber, state.storyId)
+      : null;
+  const activeEvidenceCitation = getCurrentEvidenceById(
+    activePrompt?.citesEvidenceId,
+    state.storyId,
+  );
   const dominantAttitude = getDominantAttitude(state.attitudeCounts);
 
   const tensionLabel =
@@ -703,6 +864,21 @@ export default function App() {
 
             <button
               type="button"
+              onClick={handleToggleVoice}
+              title={voiceEnabled ? 'Couper les voix' : 'Activer les voix parlées'}
+              aria-label={voiceEnabled ? 'Couper les voix des personnages' : 'Activer les voix parlées'}
+              className={`min-h-[40px] sm:min-h-[34px] inline-flex items-center gap-1.5 px-2 sm:px-2.5 py-1.5 rounded-md transition-colors whitespace-nowrap shrink-0 ${
+                voiceEnabled
+                  ? 'bg-emerald-400/14 text-emerald-200'
+                  : 'text-slate-400 hover:text-white hover:bg-white/6'
+              }`}
+            >
+              <AudioLines className="w-4 h-4 sm:w-3.5 sm:h-3.5" />
+              <span className="hidden md:inline">Voix</span>
+            </button>
+
+            <button
+              type="button"
               onClick={handleToggleAudio}
               aria-label={audioEnabled ? 'Couper le son' : 'Activer ambiance sonore'}
               className="min-h-[40px] sm:min-h-[34px] min-w-[40px] sm:min-w-0 inline-flex items-center justify-center p-1.5 rounded-md text-slate-300 hover:text-white hover:bg-white/6 transition-colors shrink-0"
@@ -719,22 +895,48 @@ export default function App() {
 
       {/* 3. Opening Narrative Title Overlay (before game starts) */}
       {!state.started && (
-        <main className="fixed inset-0 z-20 flex items-end sm:items-center justify-center p-4 pb-10 sm:p-6 bg-black/45">
-          <div className="w-[min(560px,94vw)] bg-[#0c1016]/94 border border-white/10 rounded-xl p-6 sm:p-7 shadow-2xl space-y-5">
-            <div className="space-y-1.5">
-              <p className="text-xs text-amber-300/90">
-                Récit interactif · Chapitres 1 à 3 · 15 niveaux séquentiels
+        <main className="fixed inset-0 z-20 flex items-end sm:items-center justify-center p-3 pb-[max(1rem,env(safe-area-inset-bottom))] sm:p-6 bg-black/45">
+          <div className="w-[min(560px,95vw)] bg-[#0c1016]/94 border border-white/10 rounded-xl p-4 sm:p-7 shadow-2xl space-y-3.5 sm:space-y-5">
+            {/* Story / Affair Switcher */}
+            <div className="grid grid-cols-2 gap-2">
+              {STORY_LIST.map((story) => {
+                const selected = story.id === state.storyId;
+                return (
+                  <button
+                    key={story.id}
+                    type="button"
+                    onClick={() => handleSelectStory(story.id, false)}
+                    className={`text-left px-3 py-2 rounded-lg border transition-colors ${
+                      selected
+                        ? 'bg-amber-400/14 border-amber-400/55 text-slate-100'
+                        : 'bg-white/[0.02] border-white/10 text-slate-400 hover:text-slate-200 hover:border-white/25'
+                    }`}
+                  >
+                    <span className={`block text-[10px] font-medium ${selected ? 'text-amber-300' : 'text-slate-400'}`}>
+                      {story.badge}
+                    </span>
+                    <span className="block text-xs font-semibold text-slate-100 truncate mt-0.5">
+                      {story.title}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+
+            <div className="space-y-1">
+              <p className="text-[11px] sm:text-xs text-amber-300/90">
+                {activeStoryMeta.tagline} · {activeStoryMeta.chapters.length} chapitres
               </p>
-              <h1 className="font-display text-2xl sm:text-3xl font-semibold text-slate-50 tracking-tight">
-                Les Heures Silencieuses
+              <h1 className="font-display text-xl sm:text-3xl font-semibold text-slate-50 tracking-tight">
+                {activeStoryMeta.title}
               </h1>
             </div>
 
-            <p className="text-sm text-slate-300 leading-relaxed">
-              Une nuit, Alexandre Vasseur est retrouvé mort dans son appartement. La police découvre vite que plusieurs proches ont menti sur leurs déplacements. Tu es l’un d’eux.
+            <p className="text-xs sm:text-sm text-slate-300 leading-relaxed">
+              {activeStoryMeta.summary}
             </p>
 
-            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-400 pt-1 border-t border-white/8">
+            <div className="hidden sm:flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-400 pt-1 border-t border-white/8">
               <span>Dialogues réactifs ligne par ligne</span>
               <span aria-hidden="true">·</span>
               <span>Réponses libres</span>
@@ -742,16 +944,16 @@ export default function App() {
               <span>Mémoire permanente</span>
             </div>
 
-            <div className="flex items-center justify-between gap-3 pt-1">
+            <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
               <button
                 type="button"
                 onClick={handleBeginOrResumeStory}
-                className="inline-flex items-center gap-2 px-5 py-2.5 rounded-lg bg-amber-400 hover:bg-amber-300 text-slate-950 text-xs font-semibold transition-colors"
+                className="min-h-[42px] sm:min-h-[38px] inline-flex items-center gap-2 px-4 sm:px-5 py-2.5 rounded-lg bg-amber-400 hover:bg-amber-300 text-slate-950 text-xs font-semibold transition-colors"
               >
                 <span>
                   {state.dialogue.length > 0
-                    ? `Reprendre · Niveau ${state.level} (${activeLevel.title})`
-                    : 'Commencer au Niveau 1'}
+                    ? `Reprendre · Niv. ${state.level}`
+                    : 'Commencer l’affaire'}
                 </span>
                 <ArrowRight className="w-4 h-4" />
               </button>
@@ -760,7 +962,7 @@ export default function App() {
                 <button
                   type="button"
                   onClick={handleResetCampaign}
-                  className="inline-flex items-center gap-1.5 text-xs text-slate-400 hover:text-slate-200 transition-colors"
+                  className="min-h-[40px] inline-flex items-center gap-1.5 text-xs text-slate-400 hover:text-slate-200 transition-colors"
                 >
                   <RotateCcw className="w-3.5 h-3.5" />
                   Nouvelle partie
@@ -815,7 +1017,7 @@ export default function App() {
                     Niveau {state.level} terminé · {activeLevel.chapterTitle}
                   </p>
                   <h2 className="font-display text-lg font-semibold text-slate-50">
-                    {state.level === 15
+                    {state.level === totalLevels
                       ? OUTCOME_LABELS[state.campaignOutcome ?? 'innocence_eclatee']
                       : activeLevel.title}
                   </h2>
@@ -826,7 +1028,7 @@ export default function App() {
               </div>
 
               <p className="text-xs text-slate-300 leading-relaxed">
-                {state.level === 15
+                {state.level === totalLevels
                   ? state.campaignVerdictSummary
                   : activeLevel.cliffhangerNote}
               </p>
@@ -849,22 +1051,43 @@ export default function App() {
                 ) : (
                   <>
                     <span className="text-slate-400">
-                      Profil observé : {dominantAttitude} · {state.facts.length} déclarations mémorisées
+                      Profil : {dominantAttitude} · {state.facts.length} déclarations
                     </span>
-                    <button
-                      type="button"
-                      onClick={handleResetCampaign}
-                      className="min-h-[42px] sm:min-h-[36px] inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-white/10 hover:bg-white/16 text-slate-100 font-medium transition-colors shrink-0 ml-auto"
-                    >
-                      <RotateCcw className="w-3.5 h-3.5" />
-                      <span>Rejouer l’histoire</span>
-                    </button>
+                    <div className="flex items-center gap-2 ml-auto">
+                      <button
+                        type="button"
+                        onClick={handleResetCampaign}
+                        className="min-h-[42px] sm:min-h-[36px] inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-white/10 hover:bg-white/16 text-slate-100 font-medium transition-colors shrink-0"
+                      >
+                        <RotateCcw className="w-3.5 h-3.5" />
+                        <span>Rejouer</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          handleSelectStory(
+                            state.storyId === 'heures_silencieuses'
+                              ? 'dernier_vernissage'
+                              : 'heures_silencieuses',
+                            true,
+                          )
+                        }
+                        className="min-h-[42px] sm:min-h-[36px] inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-amber-400 hover:bg-amber-300 text-slate-950 font-semibold transition-colors shrink-0"
+                      >
+                        <span>
+                          {state.storyId === 'heures_silencieuses'
+                            ? 'Affaire 2 : Le Dernier Vernissage'
+                            : 'Affaire 1 : Les Heures Silencieuses'}
+                        </span>
+                        <ArrowRight className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
                   </>
                 )}
               </div>
             </div>
           ) : (
-            <div className="bg-[#0b0e14]/94 border border-white/10 rounded-xl shadow-2xl overflow-hidden flex flex-col max-h-[54dvh] sm:max-h-none">
+            <div className="bg-[#0b0e14]/94 border border-white/10 rounded-xl shadow-2xl overflow-hidden flex flex-col max-h-[56dvh] sm:max-h-none">
               {/* Discreet 2px countdown bar when a timed reply is active */}
               {secondsLeft !== null && activePrompt?.timerSeconds && (
                 <div className="h-[2px] w-full bg-white/8 shrink-0">
@@ -879,66 +1102,140 @@ export default function App() {
                 </div>
               )}
 
-              <div className="p-3.5 sm:p-5 space-y-2.5 sm:space-y-3 overflow-y-auto custom-scroll">
-                {/* Quiet metadata header: time, place, speaker, mood */}
-                <div className="flex items-center justify-between gap-3 text-[11px] text-slate-400">
-                  <div className="flex items-center gap-2 min-w-0 truncate">
-                    <span className="font-mono-tabular text-slate-300">{activeScene.timeLabel}</span>
-                    <span aria-hidden="true">·</span>
-                    <span className="truncate">{activeScene.locationLabel}</span>
-                  </div>
-                  <div className="flex items-center gap-2 shrink-0">
-                    <span>{tensionLabel}</span>
-                    {secondsLeft !== null && (
-                      <>
-                        <span aria-hidden="true">·</span>
-                        <span
-                          className={`font-mono-tabular ${
-                            secondsLeft <= 7 ? 'text-rose-300' : 'text-amber-300'
-                          }`}
-                        >
-                          {secondsLeft}s
-                        </span>
-                      </>
-                    )}
-                  </div>
+              {/* Pinned quiet metadata header: time, place, tension */}
+              <div className="px-3.5 pt-2.5 pb-1.5 sm:px-5 sm:pt-4 sm:pb-2 flex items-center justify-between gap-3 text-[11px] text-slate-400 border-b border-white/5 shrink-0">
+                <div className="flex items-center gap-2 min-w-0 truncate">
+                  <span className="font-mono-tabular text-slate-300">{activeScene.timeLabel}</span>
+                  <span aria-hidden="true">·</span>
+                  <span className="truncate">{activeScene.locationLabel}</span>
                 </div>
+                <div className="flex items-center gap-2 shrink-0">
+                  <span>{tensionLabel}</span>
+                  {secondsLeft !== null && (
+                    <>
+                      <span aria-hidden="true">·</span>
+                      <span
+                        className={`font-mono-tabular ${
+                          secondsLeft <= 7 ? 'text-rose-300' : 'text-amber-300'
+                        }`}
+                      >
+                        {secondsLeft}s
+                      </span>
+                    </>
+                  )}
+                </div>
+              </div>
 
-                {/* Active Speaker & Single Line */}
-                <div className="space-y-1 sm:space-y-1.5">
+              {/* Scrollable story body (tap to skip/advance when not waiting for input) */}
+              <div
+                onClick={(e) => {
+                  if (state.subStage === 'waiting_player') return;
+                  if ((e.target as HTMLElement).closest('button, a, input, form')) return;
+                  handleAdvanceBeat();
+                }}
+                className={`px-3.5 py-2.5 sm:px-5 sm:py-3 space-y-2 sm:space-y-2.5 overflow-y-auto custom-scroll ${
+                  state.subStage !== 'waiting_player' ? 'cursor-pointer' : ''
+                }`}
+              >
+                {/* Conversational previous exchange line in the current scene */}
+                {(() => {
+                  const prevEntry =
+                    state.dialogue.length >= 2
+                      ? state.dialogue[state.dialogue.length - 2]
+                      : null;
+                  if (!prevEntry || prevEntry.sceneId !== activeScene.id) return null;
+                  const isPlayerTurn = prevEntry.speaker === 'player';
+                  return (
+                    <div
+                      className={`text-[11px] leading-snug px-2.5 py-1.5 rounded-lg border border-white/6 ${
+                        isPlayerTurn
+                          ? 'bg-amber-400/[0.06] text-amber-100/80 ml-4'
+                          : 'bg-white/[0.03] text-slate-400 mr-4'
+                      }`}
+                    >
+                      <span className="font-semibold text-slate-300 mr-1.5">
+                        {isPlayerTurn ? 'Toi :' : `${prevEntry.speakerLabel} :`}
+                      </span>
+                      <span className="line-clamp-2">{prevEntry.text}</span>
+                    </div>
+                  );
+                })()}
+
+                {/* Active Speaker & Spoken Line */}
+                <div className="space-y-1.5">
                   <div className="flex items-center justify-between gap-2">
-                    <span className="text-xs font-semibold text-amber-300">
-                      {state.activeSpeakerLabel}
-                    </span>
-                    {state.activeSpeaker !== 'narrator' &&
-                      state.activeSpeaker !== 'player' &&
-                      state.activeSpeaker !== 'phone' && (
-                        <span className="text-[11px] text-slate-400">
-                          {MOOD_LABELS[state.activeMood]}
+                    <div className="flex items-center gap-2 min-w-0">
+                      <span
+                        className={`w-6 h-6 rounded-full flex items-center justify-center text-[11px] font-bold shrink-0 border transition-colors ${
+                          isVoiceSpeaking || isTyping
+                            ? 'bg-amber-400/22 border-amber-300/70 text-amber-200'
+                            : 'bg-white/8 border-white/15 text-slate-300'
+                        }`}
+                      >
+                        {(state.activeSpeakerLabel || '?').charAt(0).toUpperCase()}
+                      </span>
+                      <span className="text-xs font-semibold text-amber-300 truncate">
+                        {state.activeSpeakerLabel}
+                      </span>
+                      {(isVoiceSpeaking || isTyping) && state.activeSpeaker !== 'player' && (
+                        <span
+                          className="inline-flex items-end gap-[2px] h-3 px-1"
+                          aria-label="En train de parler"
+                        >
+                          <span className="w-[2px] h-full bg-emerald-400 rounded-full voice-bar" />
+                          <span
+                            className="w-[2px] h-full bg-emerald-400 rounded-full voice-bar"
+                            style={{ animationDelay: '150ms' }}
+                          />
+                          <span
+                            className="w-[2px] h-full bg-emerald-400 rounded-full voice-bar"
+                            style={{ animationDelay: '300ms' }}
+                          />
                         </span>
                       )}
+                    </div>
+                    <div className="flex items-center gap-2 shrink-0">
+                      {state.activeSpeaker !== 'narrator' &&
+                        state.activeSpeaker !== 'player' &&
+                        state.activeSpeaker !== 'phone' && (
+                          <span className="text-[11px] text-slate-400">
+                            {MOOD_LABELS[state.activeMood]}
+                          </span>
+                        )}
+                      {state.activeSpeaker !== 'player' && fullLine && (
+                        <button
+                          type="button"
+                          onClick={handleReplayVoice}
+                          title="Réécouter la réplique"
+                          aria-label="Réécouter la réplique"
+                          className="p-1 rounded hover:bg-white/8 text-slate-400 hover:text-amber-200 transition-colors"
+                        >
+                          <Volume2 className="w-3.5 h-3.5" />
+                        </button>
+                      )}
+                    </div>
                   </div>
 
                   {state.activeStageDirection && (
-                    <p className="text-xs italic text-slate-400 leading-relaxed">
+                    <p className="text-[11px] sm:text-xs italic text-slate-400 leading-snug sm:leading-relaxed">
                       {state.activeStageDirection}
                     </p>
                   )}
 
-                  <p className="text-sm sm:text-[15px] text-slate-100 leading-relaxed min-h-[2.2rem]">
+                  <p className="text-sm sm:text-[15px] text-slate-100 leading-snug sm:leading-relaxed min-h-[1.8rem] sm:min-h-[2.2rem]">
                     {visibleLine}
                   </p>
                 </div>
 
                 {/* Incoming Phone Notification (if present on beat) */}
                 {state.activeNotification && typedChars >= fullLine.length && (
-                  <div className="p-3 rounded-lg bg-white/[0.04] border border-amber-400/25 flex items-start gap-2.5">
+                  <div className="p-2.5 sm:p-3 rounded-lg bg-white/[0.04] border border-amber-400/25 flex items-start gap-2.5">
                     <MessageSquare className="w-4 h-4 text-amber-300 shrink-0 mt-0.5" />
                     <div className="space-y-0.5 text-xs">
                       <p className="font-medium text-amber-200">
                         Message · {state.activeNotification.sender}
                       </p>
-                      <p className="text-slate-200 leading-relaxed">
+                      <p className="text-slate-200 leading-snug sm:leading-relaxed">
                         « {state.activeNotification.text} »
                       </p>
                     </div>
@@ -947,11 +1244,11 @@ export default function App() {
 
                 {/* Discovery Clues (interactive examination during discovery beats) */}
                 {cluesForBeat.length > 0 && state.subStage === 'beat_active' && typedChars >= fullLine.length && (
-                  <div className="space-y-2 pt-1">
+                  <div className="space-y-1.5 sm:space-y-2 pt-0.5">
                     <p className="text-[11px] text-slate-400">
-                      Indices visibles sur la scène ({cluesForBeat.filter((c) => state.discoveredClueIds.includes(c.id)).length}/{cluesForBeat.length}) :
+                      Indices ({cluesForBeat.filter((c) => state.discoveredClueIds.includes(c.id)).length}/{cluesForBeat.length}) :
                     </p>
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 sm:gap-2">
                       {cluesForBeat.map((clue) => {
                         const inspected = state.discoveredClueIds.includes(clue.id);
                         return (
@@ -968,7 +1265,7 @@ export default function App() {
                                 if (ev) handleFocusEvidence(ev);
                               }
                             }}
-                            className={`text-left p-3 sm:p-2.5 min-h-[44px] rounded-lg border transition-colors ${
+                            className={`text-left p-2.5 min-h-[44px] rounded-lg border transition-colors ${
                               inspected
                                 ? 'bg-emerald-400/8 border-emerald-400/30'
                                 : 'bg-white/[0.03] border-white/10 hover:border-amber-400/40'
@@ -980,7 +1277,7 @@ export default function App() {
                                 <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
                               )}
                             </div>
-                            <p className="text-[11px] text-slate-400 mt-0.5">
+                            <p className="text-[11px] text-slate-400 mt-0.5 leading-snug">
                               {inspected ? clue.detail : `Examiner · ${clue.subtitle}`}
                             </p>
                           </button>
@@ -992,8 +1289,8 @@ export default function App() {
 
                 {/* Evidence Cited Hint during questioning */}
                 {activeEvidenceCitation && state.subStage === 'waiting_player' && (
-                  <div className="flex items-center justify-between gap-2 text-[11px] text-slate-400 pt-1">
-                    <span className="truncate">Pièce évoquée : {activeEvidenceCitation.title}</span>
+                  <div className="flex items-center justify-between gap-2 text-[11px] text-slate-400 pt-0.5">
+                    <span className="truncate">Pièce : {activeEvidenceCitation.title}</span>
                     <button
                       type="button"
                       onClick={() => handleFocusEvidence(activeEvidenceCitation)}
@@ -1004,92 +1301,94 @@ export default function App() {
                   </div>
                 )}
 
-                {/* Player Free-Text Response + Optional Suggestions */}
-                {state.subStage === 'waiting_player' && activePrompt ? (
-                  <div className="space-y-2.5 pt-2 border-t border-white/8">
-                    <form onSubmit={handleSubmitFreeText} className="flex items-center gap-2">
-                      <input
-                        type="text"
-                        value={freeInput}
-                        onChange={(e) => setFreeInput(e.target.value)}
-                        placeholder={activePrompt.placeholder}
-                        disabled={state.isProcessing}
-                        className="flex-1 min-w-0 min-h-[42px] sm:min-h-[38px] px-3 py-2 text-base sm:text-sm bg-[#07090d] border border-white/12 rounded-lg text-slate-100 placeholder:text-slate-500 focus:outline-none focus:border-amber-400/60"
-                      />
+                {/* Optional Suggestions inside scrollable body on mobile & desktop */}
+                {state.subStage === 'waiting_player' && activePrompt && (
+                  <div className="space-y-1.5 pt-1">
+                    <div className="flex items-center justify-between text-[11px] text-slate-400">
                       <button
-                        type="submit"
-                        disabled={!freeInput.trim() || state.isProcessing}
-                        className="min-h-[42px] sm:min-h-[38px] inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-amber-400 hover:bg-amber-300 disabled:opacity-40 text-slate-950 text-xs font-semibold transition-colors shrink-0"
+                        type="button"
+                        onClick={() => setShowMobileSuggestions((v) => !v)}
+                        className="sm:hidden inline-flex items-center gap-1 text-slate-300 hover:text-white py-1"
                       >
-                        <Send className="w-3.5 h-3.5" />
                         <span>
-                          {state.isProcessing ? 'Analyse…' : 'Répondre'}
+                          Idées de réponse ({activePrompt.suggestions.length})
                         </span>
+                        {showMobileSuggestions ? (
+                          <ChevronDown className="w-3.5 h-3.5" />
+                        ) : (
+                          <ChevronUp className="w-3.5 h-3.5" />
+                        )}
                       </button>
-                    </form>
-
-                    <div className="space-y-1.5">
-                      <div className="flex items-center justify-between text-[11px] text-slate-400">
+                      <span className="hidden sm:inline text-slate-500">
+                        Réponses suggérées (facultatives)
+                      </span>
+                      {activePrompt.allowSilence && (
                         <button
                           type="button"
-                          onClick={() => setShowMobileSuggestions((v) => !v)}
-                          className="sm:hidden inline-flex items-center gap-1 text-slate-300 hover:text-white py-1"
+                          onClick={handleSubmitSilence}
+                          disabled={state.isProcessing}
+                          className="text-slate-400 hover:text-slate-200 transition-colors py-1"
                         >
-                          <span>
-                            Idées de réponse ({activePrompt.suggestions.length})
-                          </span>
-                          {showMobileSuggestions ? (
-                            <ChevronDown className="w-3.5 h-3.5" />
-                          ) : (
-                            <ChevronUp className="w-3.5 h-3.5" />
-                          )}
+                          Garder le silence
                         </button>
-                        <span className="hidden sm:inline text-slate-500">
-                          Réponses suggérées (facultatives)
-                        </span>
-                        {activePrompt.allowSilence && (
-                          <button
-                            type="button"
-                            onClick={handleSubmitSilence}
-                            disabled={state.isProcessing}
-                            className="text-slate-400 hover:text-slate-200 transition-colors py-1"
-                          >
-                            Garder le silence
-                          </button>
-                        )}
-                      </div>
+                      )}
+                    </div>
 
-                      <div
-                        className={`${
-                          showMobileSuggestions ? 'flex' : 'hidden'
-                        } sm:flex flex-col gap-1.5`}
-                      >
-                        {activePrompt.suggestions.map((opt) => (
-                          <button
-                            key={opt.id}
-                            type="button"
-                            disabled={state.isProcessing}
-                            onClick={() => handleSubmitSuggestion(opt)}
-                            className="text-left min-h-[40px] sm:min-h-0 px-3 py-2 sm:py-1.5 rounded-md bg-white/[0.03] hover:bg-white/[0.07] border border-white/8 hover:border-white/18 text-xs text-slate-200 transition-colors"
-                          >
-                            {opt.label}
-                          </button>
-                        ))}
-                      </div>
+                    <div
+                      className={`${
+                        showMobileSuggestions ? 'flex' : 'hidden'
+                      } sm:flex flex-col gap-1.5`}
+                    >
+                      {activePrompt.suggestions.map((opt) => (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          disabled={state.isProcessing}
+                          onClick={() => handleSubmitSuggestion(opt)}
+                          className="text-left min-h-[40px] sm:min-h-0 px-3 py-2 sm:py-1.5 rounded-md bg-white/[0.03] hover:bg-white/[0.07] border border-white/8 hover:border-white/18 text-xs text-slate-200 transition-colors leading-snug"
+                        >
+                          {opt.label}
+                        </button>
+                      ))}
                     </div>
                   </div>
+                )}
+              </div>
+
+              {/* Pinned bottom action bar — always visible on mobile without scrolling */}
+              <div className="px-3.5 py-2.5 sm:px-5 sm:py-3 border-t border-white/8 bg-[#090c11]/85 shrink-0">
+                {state.subStage === 'waiting_player' && activePrompt ? (
+                  <form onSubmit={handleSubmitFreeText} className="flex items-center gap-2">
+                    <input
+                      type="text"
+                      value={freeInput}
+                      onChange={(e) => setFreeInput(e.target.value)}
+                      placeholder={activePrompt.placeholder}
+                      disabled={state.isProcessing}
+                      className="flex-1 min-w-0 min-h-[42px] sm:min-h-[38px] px-3 py-2 text-base sm:text-sm bg-[#07090d] border border-white/12 rounded-lg text-slate-100 placeholder:text-slate-500 focus:outline-none focus:border-amber-400/60"
+                    />
+                    <button
+                      type="submit"
+                      disabled={!freeInput.trim() || state.isProcessing}
+                      className="min-h-[42px] sm:min-h-[38px] inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-amber-400 hover:bg-amber-300 disabled:opacity-40 text-slate-950 text-xs font-semibold transition-colors shrink-0"
+                    >
+                      <Send className="w-3.5 h-3.5" />
+                      <span>
+                        {state.isProcessing ? 'Analyse…' : 'Répondre'}
+                      </span>
+                    </button>
+                  </form>
                 ) : (
-                  /* Single Continue button for NPC / Narrative / Reaction beats */
-                  <div className="flex items-center justify-between gap-2 pt-1">
+                  <div className="flex items-center justify-between gap-2">
                     <span className="text-[11px] text-slate-500 truncate">
                       {state.subStage === 'player_echo'
                         ? 'Enregistré dans ta mémoire'
-                        : 'Appuie pour continuer'}
+                        : 'Touche le texte ou Continuer'}
                     </span>
                     <button
                       type="button"
                       onClick={handleAdvanceBeat}
-                      className="min-h-[42px] sm:min-h-[36px] inline-flex items-center gap-1.5 px-4 py-2 sm:py-1.5 rounded-lg bg-white/10 hover:bg-white/16 text-slate-100 text-xs font-medium transition-colors shrink-0"
+                      className="min-h-[40px] sm:min-h-[36px] inline-flex items-center gap-1.5 px-4 py-2 sm:py-1.5 rounded-lg bg-white/10 hover:bg-white/16 text-slate-100 text-xs font-medium transition-colors shrink-0"
                     >
                       <span>
                         {typedChars < fullLine.length ? 'Afficher' : 'Continuer'}
@@ -1106,6 +1405,7 @@ export default function App() {
 
       {/* 6. Screen C: Suspect Notebook Drawer */}
       <SuspectNotebookDrawer
+        storyId={state.storyId}
         isOpen={notebookOpen}
         onClose={() => setNotebookOpen(false)}
         facts={state.facts}
@@ -1124,9 +1424,11 @@ export default function App() {
       <ChapterMapModal
         isOpen={chapterMapOpen}
         onClose={() => setChapterMapOpen(false)}
+        storyId={state.storyId}
         currentLevel={state.level}
         unlockedLevel={state.unlockedLevel}
         completedLevels={state.completedLevels}
+        onSelectStory={(targetStoryId) => handleSelectStory(targetStoryId, true)}
         onSelectLevel={handleLaunchLevel}
         onResetCampaign={handleResetCampaign}
       />

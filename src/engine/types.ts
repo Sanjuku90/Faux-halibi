@@ -1,3 +1,5 @@
+export type StoryId = 'heures_silencieuses' | 'dernier_vernissage';
+
 export type ChapterId = 1 | 2 | 3;
 
 export type LevelNumber =
@@ -33,7 +35,9 @@ export type SceneLocation =
   | 'police_lobby'
   | 'interrogation_room'
   | 'confrontation_room'
-  | 'vasseur_apartment';
+  | 'vasseur_apartment'
+  | 'art_gallery'
+  | 'gallery_reserve';
 
 export type SceneType =
   | 'cinematic'
@@ -350,6 +354,7 @@ export type CampaignOutcome =
   | 'alibi_effondre';
 
 export interface GameState {
+  storyId: StoryId;
   started: boolean;
   chapter: ChapterId;
   level: LevelNumber;
